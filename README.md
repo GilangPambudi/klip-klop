@@ -1,6 +1,22 @@
+<div align="center">
+
 # Klip-Klop
 
-**Klip-Klop** trims YouTube, TikTok, and Instagram videos. Paste a link, set a start and an end, and download just that part as a video or as audio. Live at [klip.pambudi.dev](https://klip.pambudi.dev).
+**Trim YouTube, TikTok and Instagram videos into a short clip or an audio file.**
+
+[![Live](https://img.shields.io/badge/Live-klip.pambudi.dev-111827?style=flat-square)](https://klip.pambudi.dev)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Drizzle ORM](https://img.shields.io/badge/Drizzle%20ORM-MariaDB-003545?style=flat-square)
+![yt-dlp + ffmpeg](https://img.shields.io/badge/yt--dlp%20%2B%20ffmpeg-555555?style=flat-square)
+
+[Open the app](https://klip.pambudi.dev) · [Features](#features) · [How it works](#how-it-works) · [Installation](#installation) · [Configuration](#configuration)
+
+</div>
+
+---
+
+Paste a link, set a start and an end, and download just that part as a video or as audio. Forked from [yt-trimmer](https://github.com/maykbrito/yt-trimmer) by Mayk Brito and rebuilt into a hosted service with accounts, credits and share links.
 
 ## Features
 
@@ -13,6 +29,13 @@
 - **Private history**: each account sees and deletes only its own downloads.
 - **Temporary share links**: every download gets a link that works until the file expires.
 - **Link previews**: a generated preview image for Discord, WhatsApp and other apps.
+
+## How it works
+
+1. **Probe.** The server runs yt-dlp on the link to read the video's details and save a small preview, so you can pick a range in the built-in player.
+2. **Cut.** On download, yt-dlp fetches only the requested section (`--download-sections`) and ffmpeg converts it to the format you chose.
+3. **Share.** The file is stored with an expiry time (`retention_hours` in the `config` table) and served through a share link that stops working when the file expires.
+4. **Account.** Sign-in, credits and download history live in MySQL or MariaDB through Drizzle ORM.
 
 ## Installation
 

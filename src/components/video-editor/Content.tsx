@@ -30,14 +30,14 @@ export function Content({ downloadedFilename, previewUrl, isProbing, onClosePrev
     return (
         <Card className={`aspect-video w-full overflow-hidden p-0 flex items-center justify-center relative lg:aspect-auto lg:flex-1 ${playing ? "bg-black border-0" : "bg-secondary-background"}`}>
             {isProbing ? (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
+                <div className="animate-in fade-in-0 duration-300 flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
                     <Loader2 className="h-10 w-10 animate-spin" />
                     <p className="text-sm font-medium">Loading video…</p>
                 </div>
             ) : src ? (
                 <VideoPlayer
                     src={src}
-                    className="absolute inset-0 h-full w-full"
+                    className="absolute inset-0 h-full w-full animate-in fade-in-0 duration-300"
                     onPlayer={onPlayer}
                     loadRetries={loadRetries}
                     // A finished download is already the clip, so only the source shows the range.
@@ -55,8 +55,8 @@ export function Content({ downloadedFilename, previewUrl, isProbing, onClosePrev
             {downloadedFilename && (
                 <Button
                     size="sm"
-                    variant="neutral"
-                    className="absolute top-4 right-4 opacity-90 hover:opacity-100 shadow-shadow"
+                    variant="secondary"
+                    className="absolute top-4 right-4 animate-in fade-in-0"
                     onClick={onClosePreview}
                 >
                     <X className="w-4 h-4 mr-2" /> Close Preview

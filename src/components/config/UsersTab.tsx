@@ -1,9 +1,36 @@
 "use client";
 
 import { useState } from "react";
+import { Ban, Coins, History, Infinity as InfinityIcon, MoreHorizontal, ShieldCheck, ShieldOff } from "lucide-react";
+import { toast } from "sonner";
 import { AvatarImage } from "@/components/AvatarImage";
-import { Button } from "@/components/ui/button";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DataTable, type DataColumn } from "@/components/config/DataTable";
+import { DetailDialog } from "@/components/config/DetailDialog";
+import { HistoryPanel } from "@/components/config/HistoryPanel";
+import { fieldLabel } from "@/components/config/Section";
+import { formatDate, formatShortDate, send } from "@/components/config/send";
 import { cn } from "@/lib/utils";
 
 export interface UserRow {
@@ -16,144 +43,325 @@ export interface UserRow {
     banned: boolean;
     admin: boolean;
     held: boolean;
+    downloads: number;
     lastLoginAt: string;
     lastIp: string | null;
 }
 
 type Flag = "unlimited" | "banned" | "admin";
 
-const FLAGS: { key: Flag; on: string; off: string }[] = [
-    { key: "unlimited", on: "Unlimited", off: "Limited" },
-    { key: "banned", on: "Banned", off: "Not banned" },
-    { key: "admin", on: "Admin", off: "Not admin" },
+const FILTERS: { id: string; label: string; match: (user: UserRow) => boolean }[] = [
+    { id: "all", label: "All users", match: () => true },
+    { id: "unlimited", label: "Unlimited", match: (u) => u.unlimited },
+    { id: "empty", label: "Out of credits", match: (u) => !u.unlimited && u.credits === 0 },
+    { id: "banned", label: "Banned", match: (u) => u.banned },
+    { id: "admin", label: "Admins", match: (u) => u.admin },
 ];
 
+const CONFIRM: Record<Flag, Record<"on" | "off", { title: string; text: string; action: string }>> = {
+    banned: {
+        on: { title: "Ban this user?", text: "They can no longer make clips. Their credits stay as they are.", action: "Ban" },
+        off: { title: "Unban this user?", text: "They can make clips again.", action: "Unban" },
+    },
+    admin: {
+        on: { title: "Make this user an admin?", text: "They can open /config, change proxies and settings, and edit every account, yours included.", action: "Make admin" },
+        off: { title: "Remove admin?", text: "They lose access to /config.", action: "Remove admin" },
+    },
+    unlimited: {
+        on: { title: "Give unlimited clips?", text: "Clips stop using credits, and the limits on length, size and time no longer apply.", action: "Make unlimited" },
+        off: { title: "Remove unlimited?", text: "Clips use credits again, starting from the balance the account already has.", action: "Remove unlimited" },
+    },
+};
+
+const QUICK_ADD = [5, 10, 50];
+
 interface UsersTabProps {
-    initialUsers: UserRow[];
+    users: UserRow[];
     selfId: string;
-    onCount: (count: number) => void;
+    onChange: (users: UserRow[]) => void;
     onFail: (title: string, err: unknown) => void;
 }
 
-const lastSeen = (iso: string) =>
-    new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-
-export function UsersTab({ initialUsers, selfId, onCount, onFail }: UsersTabProps) {
-    const [users, setUsers] = useState(initialUsers);
+export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
     const [query, setQuery] = useState("");
-    const [credits, setCredits] = useState<Record<string, string>>({});
-    const [busy, setBusy] = useState<string | null>(null);
+    const [filter, setFilter] = useState("all");
+    const [busy, setBusy] = useState(false);
+    const [crediting, setCrediting] = useState<{ user: UserRow; total: string } | null>(null);
+    const [confirming, setConfirming] = useState<{ user: UserRow; flag: Flag } | null>(null);
+    const [opened, setOpened] = useState<UserRow | null>(null);
+    const [historyOpen, setHistoryOpen] = useState(false);
+
+    function openDetails(user: UserRow, withHistory: boolean) {
+        setHistoryOpen(withHistory);
+        setOpened(user);
+    }
 
     const patch = async (user: UserRow, changes: Partial<Pick<UserRow, "credits" | Flag>>) => {
-        setBusy(user.id);
+        setBusy(true);
         try {
-            const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(changes),
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-            const next = data as UserRow[];
-            setUsers(next);
-            onCount(next.length);
-            setCredits((c) => {
-                const rest = { ...c };
-                delete rest[user.id];
-                return rest;
-            });
+            onChange(await send<UserRow[]>(`/api/admin/users/${encodeURIComponent(user.id)}`, "PATCH", changes));
+            toast.success(`${user.name || "User"} updated`);
+            return true;
         } catch (err) {
             onFail("Could not update user", err);
+            return false;
         } finally {
-            setBusy(null);
+            setBusy(false);
         }
     };
 
-    const saveCredits = (user: UserRow) => {
-        const raw = credits[user.id];
-        if (raw === undefined) return;
-        const value = Number(raw);
-        if (!Number.isInteger(value) || value < 0) {
-            onFail("Could not update user", new Error("Credits must be a whole number, 0 or more"));
-            return;
+    const openCredits = async (user: UserRow) => {
+        setBusy(true);
+        try {
+            const next = await send<UserRow[]>("/api/admin/users", "GET");
+            onChange(next);
+            const latest = next.find((u) => u.id === user.id);
+            if (latest) setCrediting({ user: latest, total: String(latest.credits) });
+        } catch (err) {
+            onFail("Could not read the balance", err);
+        } finally {
+            setBusy(false);
         }
-        void patch(user, { credits: value });
+    };
+
+    const total = Number(crediting?.total);
+    const validTotal = !!crediting?.total.trim() && Number.isInteger(total) && total >= 0;
+
+    const saveCredits = async () => {
+        if (!crediting || !validTotal) return;
+        if (await patch(crediting.user, { credits: total })) setCrediting(null);
     };
 
     const needle = query.trim().toLowerCase();
-    const shown = needle
-        ? users.filter(
-              (u) =>
-                  u.name.toLowerCase().includes(needle) ||
-                  u.id.toLowerCase().includes(needle) ||
-                  (u.lastIp ?? "").includes(needle),
-          )
-        : users;
+    const matches = FILTERS.find((f) => f.id === filter)!.match;
+    const shown = users.filter(
+        (u) =>
+            matches(u) &&
+            (u.name.toLowerCase().includes(needle) || u.id.toLowerCase().includes(needle) || (u.lastIp ?? "").includes(needle)),
+    );
+
+    const columns: DataColumn<UserRow>[] = [
+        {
+            id: "name",
+            header: "User",
+            accessorFn: (u) => u.name.toLowerCase(),
+            sortFn: "text",
+            enableHiding: false,
+            cell: ({ row: { original: user } }) => (
+                <div className="flex items-center gap-3">
+                    <div className="flex size-9 flex-none items-center justify-center overflow-hidden rounded-full border-2 border-border bg-background">
+                        <AvatarImage src={user.image} />
+                    </div>
+                    <span className={cn("min-w-0 font-heading wrap-anywhere lg:max-w-48 lg:truncate", user.banned && "text-muted-foreground line-through")}>
+                        {user.name || "(no name)"}
+                        {user.id === selfId && <span className="font-base text-muted-foreground"> (you)</span>}
+                    </span>
+                </div>
+            ),
+        },
+        {
+            id: "id",
+            header: "User ID",
+            accessorFn: (u) => u.id,
+            sortFn: "text",
+            cell: ({ row: { original: user } }) => <span className="max-lg:break-all">{user.id}</span>,
+        },
+        {
+            id: "credits",
+            header: "Credits",
+            accessorFn: (u) => (u.unlimited ? Number.MAX_SAFE_INTEGER : u.credits),
+            sortFn: "basic",
+            cell: ({ row: { original: user } }) => (user.unlimited ? "Unlimited" : user.credits),
+        },
+        {
+            id: "status",
+            header: "Status",
+            enableSorting: false,
+            cell: ({ row: { original: user } }) => (
+                <div className="flex gap-1.5 max-lg:flex-wrap max-lg:justify-end">
+                    {user.banned && <Badge variant="destructive" className="min-w-18">Banned</Badge>}
+                    {user.admin && <Badge className="min-w-18">Admin</Badge>}
+                    {user.held && <Badge variant="outline">Credits held</Badge>}
+                    {!user.banned && !user.admin && !user.held && <span className="text-muted-foreground">Regular</span>}
+                </div>
+            ),
+        },
+        { id: "downloads", header: "Clips", accessorFn: (u) => u.downloads, sortFn: "basic", sortDescFirst: true },
+        {
+            id: "lastLoginAt",
+            header: "Last login",
+            accessorFn: (u) => u.lastLoginAt,
+            sortFn: "basic",
+            sortDescFirst: true,
+            cell: ({ row: { original: user } }) => formatShortDate(user.lastLoginAt),
+        },
+        {
+            id: "lastIp",
+            header: "Last IP",
+            accessorFn: (u) => u.lastIp ?? "",
+            sortFn: "text",
+            cell: ({ row: { original: user } }) => <span className="max-lg:break-all">{user.lastIp ?? "Unknown"}</span>,
+        },
+        {
+            id: "actions",
+            header: "",
+            enableSorting: false,
+            enableHiding: false,
+            cell: ({ row: { original: user } }) => {
+                const self = user.id === selfId;
+                const ask = (flag: Flag) => () => setConfirming({ user, flag });
+                return (
+                    <div className="flex justify-end gap-2">
+                        {!user.unlimited && (
+                            <Button variant="outline" size="sm" disabled={busy} onClick={() => void openCredits(user)}>
+                                <Coins /> Credits
+                            </Button>
+                        )}
+                        <DropdownMenu modal={false}>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" size="icon" className="size-9" disabled={busy} aria-label={`More actions for ${user.name}`}>
+                                    <MoreHorizontal />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={() => openDetails(user, true)}><History /> Clip history</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={ask("unlimited")}>
+                                    <InfinityIcon /> {user.unlimited ? "Remove unlimited" : "Make unlimited"}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem disabled={self} onSelect={ask("admin")}>
+                                    {user.admin ? <ShieldOff /> : <ShieldCheck />} {user.admin ? "Remove admin" : "Make admin"}
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem disabled={self} variant={user.banned ? "default" : "destructive"} onSelect={ask("banned")}>
+                                    <Ban /> {user.banned ? "Unban" : "Ban"}
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
+                );
+            },
+        },
+    ];
+
+    const turningOn = confirming ? !confirming.user[confirming.flag] : false;
+    const question = confirming && CONFIRM[confirming.flag][turningOn ? "on" : "off"];
+    const dangerous = confirming?.flag === "banned" && turningOn;
 
     return (
         <>
-            <Input placeholder="Search by name, ID or IP" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <DataTable
+                columns={columns}
+                data={shown}
+                rowId={(u) => u.id}
+                initialSort={[{ id: "lastLoginAt", desc: true }]}
+                filterKey={`${filter}:${needle}`}
+                empty="No users found."
+                onOpen={(user) => openDetails(user, false)}
+                hidden={["id", "lastIp"]}
+                columnPicker
+            >
+                <Input className="lg:w-auto lg:flex-1" aria-label="Search users" placeholder="Search by name, ID or IP" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <Select value={filter} onValueChange={setFilter}>
+                    <SelectTrigger className="lg:w-48" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                        {FILTERS.map((f) => (
+                            <SelectItem key={f.id} value={f.id}>{f.label}</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </DataTable>
 
-            {shown.length === 0 && <p className="text-xs sm:text-sm text-muted-foreground">No users found.</p>}
+            {opened && (
+                <DetailDialog
+                    title={opened.name || "(no name)"}
+                    description={`Last login ${formatDate(opened.lastLoginAt)}`}
+                    onClose={() => setOpened(null)}
+                    side={<HistoryPanel userId={opened.id} onClose={() => setHistoryOpen(false)} />}
+                    sideOpen={historyOpen}
+                    onSideClose={() => setHistoryOpen(false)}
+                    groups={[
+                        [
+                            ...(opened.banned || opened.admin
+                                ? [["Status", [opened.banned && "Banned", opened.admin && "Admin"].filter(Boolean).join(", ")] as [string, string]]
+                                : []),
+                            ["Credits", opened.unlimited ? "Unlimited" : opened.held ? `${opened.credits}, held because the Discord account is too new` : opened.credits],
+                            ["Clips", opened.downloads],
+                        ],
+                        [
+                            ["User ID", opened.id],
+                            ["Last IP", opened.lastIp ?? "Unknown"],
+                        ],
+                    ]}
+                >
+                    <Button onClick={() => setHistoryOpen(true)}>
+                        <History /> Clip history
+                    </Button>
+                </DetailDialog>
+            )}
 
-            {shown.map((user) => {
-                const draft = credits[user.id];
-                const self = user.id === selfId;
-                return (
-                    <div key={user.id} className="flex gap-3 rounded-base border-2 border-border bg-secondary-background p-3">
-                        <div className="flex size-9 flex-none items-center justify-center overflow-hidden rounded-full border-2 border-border bg-background">
-                            <AvatarImage src={user.image} />
-                        </div>
-                        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                            <div className="flex flex-wrap items-baseline gap-x-2">
-                                <span className={cn("font-heading", user.banned && "text-muted-foreground line-through")}>
-                                    {user.name || "(no name)"}
-                                </span>
-                                {self && <span className="text-xs text-muted-foreground">(you)</span>}
-                                <span className="break-all text-xs text-muted-foreground">{user.id}</span>
+            <AlertDialog open={!!crediting} onOpenChange={(open) => !open && setCrediting(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Credits for {crediting?.user.name || "this user"}</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {crediting?.user.credits} now{validTotal && total !== crediting?.user.credits && `, ${total} after saving`}. One clip uses one credit.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    {crediting && (
+                        <div className="flex flex-col gap-3">
+                            <div className="flex gap-2">
+                                {QUICK_ADD.map((n) => (
+                                    <Button
+                                        key={n}
+                                        variant="secondary"
+                                        className="flex-1"
+                                        disabled={!validTotal}
+                                        onClick={() => setCrediting({ ...crediting, total: String(total + n) })}
+                                    >
+                                        +{n}
+                                    </Button>
+                                ))}
                             </div>
-                            <div className="text-xs text-muted-foreground">
-                                Last login {lastSeen(user.lastLoginAt)}
-                                {user.lastIp && <span className="break-all"> from {user.lastIp}</span>}
-                                {user.held && <span> · young Discord account, starting credits held</span>}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2 pt-1">
-                                <div className="flex items-center gap-2">
-                                    <Input
-                                        aria-label={`Credits for ${user.name}`}
-                                        inputMode="numeric"
-                                        className="h-8 w-20"
-                                        disabled={user.unlimited}
-                                        value={user.unlimited ? "∞" : (draft ?? String(user.credits))}
-                                        onChange={(e) => setCredits((c) => ({ ...c, [user.id]: e.target.value }))}
-                                        onKeyDown={(e) => e.key === "Enter" && saveCredits(user)}
-                                    />
-                                    {draft !== undefined && !user.unlimited && (
-                                        <Button size="sm" disabled={busy === user.id} onClick={() => saveCredits(user)}>
-                                            Save
-                                        </Button>
-                                    )}
-                                </div>
-                                {FLAGS.map(({ key, on, off }) => {
-                                    const locked = self && (key === "admin" || key === "banned");
-                                    return (
-                                        <Button
-                                            key={key}
-                                            size="sm"
-                                            variant={user[key] ? "default" : "neutral"}
-                                            aria-pressed={user[key]}
-                                            disabled={busy === user.id || locked}
-                                            onClick={() => void patch(user, { [key]: !user[key] })}
-                                        >
-                                            {user[key] ? on : off}
-                                        </Button>
-                                    );
-                                })}
+                            <div className="flex flex-col gap-1.5">
+                                <Label htmlFor="credit-total" className={fieldLabel}>Total credits</Label>
+                                <Input
+                                    id="credit-total"
+                                    inputMode="numeric"
+                                    autoComplete="off"
+                                    value={crediting.total}
+                                    onChange={(e) => setCrediting({ ...crediting, total: e.target.value })}
+                                    onKeyDown={(e) => e.key === "Enter" && void saveCredits()}
+                                />
+                                {!validTotal && <span className="text-sm text-destructive">Enter a whole number, 0 or more.</span>}
                             </div>
                         </div>
-                    </div>
-                );
-            })}
+                    )}
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <Button disabled={busy || !validTotal || total === crediting?.user.credits} onClick={() => void saveCredits()}>Save</Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            <AlertDialog open={!!confirming} onOpenChange={(open) => !open && setConfirming(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>{question?.title}</AlertDialogTitle>
+                        <AlertDialogDescription className="wrap-anywhere">
+                            {confirming?.user.name || confirming?.user.id}. {question?.text}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            className={buttonVariants({ variant: dangerous ? "destructive" : "default" })}
+                            onClick={() => confirming && void patch(confirming.user, { [confirming.flag]: turningOn })}
+                        >
+                            {question?.action}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </>
     );
 }

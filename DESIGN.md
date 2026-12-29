@@ -1,6 +1,6 @@
 # Klip-Klop Design
 
-Klip-Klop is a single-screen tool: paste a URL, watch, set a range, download. The design job is to keep that loop on one screen at every width.
+Klip-Klop is a single-screen tool: paste a URL, watch, set a range, clip. The design job is to keep that loop on one screen at every width.
 
 ## Identity
 
@@ -18,13 +18,92 @@ All colors come from CSS variables in `src/app/globals.css`, exposed as Tailwind
 | `secondary-background` | Inputs, list items, raised surfaces |
 | `foreground` | Body text and icons |
 | `muted-foreground` | Labels, hints, metadata, placeholders (meets 4.5:1 in every theme) |
-| `main` / `main-foreground` | The single primary action (Download) and the active tab |
+| `main` / `main-foreground` | The single primary action (Clip) and the active tab |
+| `destructive` / `destructive-foreground` | Danger buttons, danger menu items, errors. Official shadcn red |
 | `border` | All 2px borders |
 | `ring` | Focus rings, always with `ring-offset-background` |
 
 Shape: `rounded-base` (5px), `border-2`. Shadows and the press offset exist only in neon; mono zeroes them through `--shadow` and `--spacing-boxShadow*`, so components can keep `shadow-shadow` and the hover-translate classes.
 
 The video surface is the one exception: it is `bg-black` **only while a video is playing**. Empty and loading states use `secondary-background` and `muted-foreground`.
+
+## Words
+
+- **Clip** makes a new clip from a source video and uses a credit. It is the main action, with the scissors icon.
+- **Download** fetches the file of a clip that already exists. It is free.
+- Never use one word for the other, in buttons, toasts, errors or settings.
+
+## Buttons
+
+Variants follow shadcn (`src/components/ui/button.tsx`). Pick by meaning, never by looks:
+
+| Variant | Use |
+| --- | --- |
+| `default` | The one main action of a screen or dialog: Clip, Save, Add |
+| `secondary` | The most used action of a row or card: Test, Credits, Download, Preview |
+| `outline` | Everything next to it: Copy link, Turn on/off, Cancel, icon buttons, the menu button |
+| `destructive` | Deletes or shuts something off: Delete, Ban |
+
+- **At most 3 buttons per row or card**, the menu button included. Keep the ones used most; the rest goes in a `⋯` menu (`DropdownMenu`).
+- **No grey buttons.** `secondary` looks exactly like `outline`: `secondary-background`, a thin `border`, and a `foreground` border on hover. Only `default` (black in `mono-light`, white in `mono-dark`, blue in neon) and `destructive` (red) are filled.
+- Danger actions sit last in the menu, after a separator, in red, and always ask first in an `AlertDialog`. So do admin and unlimited changes, in both directions.
+
+## Data tables
+
+Lists of records are tables from `lg` up and cards below it, from the same markup (`src/components/ui/table.tsx`). `TableCell` takes a `label` that shows on the card only.
+
+- **One value per column.** Never stack a second line in a cell or join values with a dot. Add a column instead.
+- **Only the columns that matter**, about five. Clicking a row (or Enter on it) opens a `DetailDialog` with everything else: IDs, IPs, links, test results.
+- **Never cramped.** Table cells do not wrap; a table that is still too wide scrolls sideways, without a visible scrollbar. No frozen columns. A very long name is cut with an ellipsis and shown in full in the dialog.
+- Headers and values line up on the left, with the same padding.
+- **Same width down a column.** A badge or button whose label changes from row to row (On / Off, Turn on / Turn off) gets a minimum width that just fits its longest label, never wider.
+- **One text size.** Everything in a table is `text-sm`, badges included. No small print.
+- Column headers sort (`DataTable`); on cards a Sort by select does the same. 20 rows per page. The long clip log is paged, searched and sorted on the server.
+- State is a `Badge`, not a coloured name.
+- **Proxies** are ordered by hand instead: a six-dot grip, a round number, then the text. Dropping a row saves the order. The grip also works from the keyboard.
+
+## Dialogs
+
+All of them use `ui/alert-dialog.tsx`, in one of three sizes (`size`). No other widths.
+
+| Size | Width | For |
+| --- | --- | --- |
+| `sm` (default) | 32rem | A question, an error, one or two fields |
+| `md` | 44rem | Details of a row, a form, announcements |
+| `lg` | 76rem | Details with a panel beside them, such as clip history |
+
+On phones every size is the screen minus 1rem on each side.
+
+- Tapping outside or pressing Esc closes every dialog, and counts as Cancel.
+- A dialog that only shows something has an X in the corner (`closeButton`) and no Close button at the bottom. The footer is for real actions, one of them primary. A dialog that asks something has Cancel and the action, without an X.
+- The line under the title says something useful ("Clipped by glost on Dec 26"), never the type of dialog ("Clip details").
+- Details are grouped, two or three rows a group, with a line between groups. Do not repeat what the title or that line already says, and leave out rows that say nothing.
+- Text is left-aligned, on phones too.
+- More about the same thing opens beside the details, not in a second dialog: `DetailDialog` widens and shows its `side` on the right (below the details on phones). Closing the side, Esc or a tap outside goes back to the details first.
+
+## Lists
+
+For a panel too narrow for a table (`HistoryPanel` on `/config`, `ClipHistory` in the editor):
+
+- Rows with a line between them. Never a stack of bordered cards.
+- Two lines a row: the title in bold on one line, then the facts in muted text, spaced apart, never joined with dots or commas.
+- Say only what differs. No "Expired" on every row, no "downloaded 0×": show a download button when the file exists, and a count when it is above 0.
+- No button that repeats on every row when the title itself can be the link. In the editor each row has one labelled action: Download, or Clip again once the file is gone. The rest sits in the ⋯ menu.
+- Titles come from `clipTitle`: no underscores, length, quality or extension.
+
+## Scrollbars
+
+The browser's own scrollbar never shows. `globals.css` draws a thin rounded thumb in `border`, without arrows or a track. Tables that scroll sideways hide it.
+
+## Motion
+
+Everything that appears or moves gets a short transition, 150 to 400ms, and nothing loops except a spinner.
+
+- **Tabs**: one indicator fills an equal slot and slides to the active tab (`ui/tabs.tsx`). The old panel fades out over 150ms, the new panel's sections rise 6px and fade in over 400ms, 100ms apart (`[data-tab-content]` in `globals.css`). The same in the editor and on `/config`.
+- **Dialogs** rise 16px, fade and zoom from 95% over 250ms, and leave the same way in 150ms. A dialog keeps its content until it is gone, so never unmount one the moment it closes.
+- **Menus, selects** fade and zoom from 95%. **Rows and pages** fade in. **Buttons** press to 97%.
+- `prefers-reduced-motion` switches all of it off in one rule in `globals.css`.
+- Never leave a `transform` on an ancestor of the sticky action bar; it would stop being fixed to the viewport.
 
 ## Player
 
@@ -53,22 +132,32 @@ Design: "A · Stack + sticky bar" in the [mobile canvas](https://claude.ai/artif
 
 Top to bottom, in one page scroll:
 
-1. **Header**: logo, name, then one 40px square tile: the account avatar (opens a menu with Profile and Log out), or a Log in icon button when signed out. The theme picker lives in the Profile dialog; only the local launcher, which has no accounts, keeps an icon-only theme button here.
-2. **URL input**, full width, its own row.
+1. **Header**: logo, name, then 40px square tiles: platform, the announcement bell (only when there is something to read, a red dot when unread), and the account avatar (opens a menu with Profile and Log out), or a Log in icon button when signed out. The version sits at the very bottom of the page, centred, in the editor and on `/config`. The theme picker lives in the Profile dialog; only the local launcher, which has no accounts, keeps an icon-only theme button here.
+2. **URL input**, full width, its own row. Placeholders and select values must fit on one line at 360px; longer ones end in an ellipsis, never a second line.
 3. **Player**, 16:9, full width.
-4. **Tabs**: Controls | Downloads (with count).
+4. **Tabs**: Controls | History.
 5. **Controls tab**: hint, Start, End (label left, three boxes right), Filename on its own full row, then Format and Quality side by side (both values are short). Quality lists resolutions for MP4 and is a fixed "Best" for audio formats.
-6. **Sticky action bar** fixed to the bottom of the viewport, Controls tab only: Open folder (icon), Preview (icon + label), Download (`main`, icon + label, fills the rest). Pad the scroll content so the bar never covers the last field.
+6. **Sticky action bar** fixed to the bottom of the viewport, Controls tab only: Open folder (icon), Preview (`secondary`, icon + label), Clip (`default`, icon + label + credits left, fills the rest). Pad the scroll content so the bar never covers the last field.
 
 Rules:
 
 - **No nested scroll on mobile.** Drop the `h-96` + `ScrollArea` below `lg`. The page scrolls; tab panels grow to their content.
-- **Same control size as desktop.** Inputs and buttons stay `h-10` with `text-sm`; 44px and 16px felt oversized in the mono font. Download-list buttons are `h-9`. Known trade-off: iOS Safari zooms in when focusing a sub-16px input.
+- **Same control size as desktop.** Inputs and buttons stay `h-10` with `text-sm`; 44px and 16px felt oversized in the mono font. History buttons are `h-9`. Known trade-off: iOS Safari zooms in when focusing a sub-16px input.
 - **Tight spacing.** Page padding `px-3 pt-3`, cards `p-3`, gaps `gap-3`; desktop keeps its larger values. Bottom padding `pb-20` leaves room for the sticky bar.
-- **Tab switch** (`ui/tabs.tsx` + `[data-tab-content]` in `globals.css`): the old panel fades out over 150ms on top of the new one, and the new panel's sections fade in over 400ms, staggered by 100ms (same timing as tms-geu). Off under `prefers-reduced-motion`.
 - **Scroll areas never grow sideways.** The `ScrollArea` viewport forces Radix's inner `display: table` wrapper to `block`, so long filenames wrap instead of widening the card.
-- **Icon-only buttons need `aria-label`**: Open folder (mobile bar), Log in, the account avatar, the header theme button, and Preview in the Downloads list.
-- **Downloads tab items**: filename, then size and expiry in `muted-foreground`, then one row of buttons: Preview (icon only, at every width), Copy link (icon + label), Download (icon + label), Delete (icon only, confirms in an AlertDialog first).
+- **Icon-only buttons need `aria-label`**: Open folder (mobile bar), Log in, the bell, the account avatar, the header theme button, and every `⋯` menu.
+- **History items**: the clip title, then range, format and size, then the time left with Download and a `⋯` menu (Preview, Copy link, Clip again, Delete). An expired clip stays listed with its date and one button, Clip again.
+- **Clip again** asks first: Clip now makes exactly the same clip for a credit, Open in editor loads the same link, times, format and quality and plays them without using a credit.
+
+### `/config`
+
+- Six tabs in one row of equal slots at every width. Below `lg` the icon sits above a one-word label and counts are hidden; from `lg` up they sit side by side with the count. Never wrap tabs onto a second row.
+- Below `lg` the card around the tabs disappears, so sections use the full width.
+- A section's on/off switch sits on its title row. Long text goes in a `Textarea`, not a one-line input that cuts it off. Buttons under a field fill the width below `sm`.
+
+### Announcements
+
+A dialog opens once per announcement, then the bell in the header reopens it. The admin form shows how many accounts get how many credits before anything is sent. An announcement is turned off, never deleted: its status is On, Off or Ended, and an ended one has no button.
 
 ### Time inputs stay as three boxes
 

@@ -5,20 +5,13 @@ import { AUTH_CHANNEL } from "@/lib/utils";
 import { formatClock, linkStartSeconds } from "@/lib/youtube";
 import { isAudioFormat, type MediaFormat } from "@/lib/formats";
 import { parseLink, type PlatformId } from "@/lib/platforms";
+import { reusableName } from "@/lib/filenames";
+import type { DownloadHistory, HistoryRow } from "@/lib/links";
 import type { Failure } from "@/components/video-editor/ErrorDialog";
 
 export type PlatformChoice = "auto" | PlatformId;
 
-export interface ActiveLink {
-  token: string;
-  /** Name on disk, used to play it back. */
-  file: string;
-  /** Name to show. */
-  name: string;
-  createdAt: number;
-  expiresAt: number;
-  size: number;
-}
+const NO_HISTORY: DownloadHistory = { rows: [], total: 0, pages: 1, page: 0 };
 
 // Clip settings parked here while the visitor is away at the sign-in provider.
 const DRAFT_KEY = "klip-klop-draft";
@@ -63,7 +56,7 @@ export function useVideoEditor(
   const [format, setFormat] = useState<MediaFormat>("mp4");
   const [isProbing, setIsProbing] = useState(false);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
-  const [recentLinks, setRecentLinks] = useState<ActiveLink[]>([]);
+  const [history, setHistory] = useState(NO_HISTORY);
   const [customFilename, setCustomFilename] = useState<string | null>(null);
 
   // Refs
@@ -72,6 +65,8 @@ export function useVideoEditor(
   const contentRef = useRef<HTMLDivElement | null>(null);
   // Resolution to re-select once the restored video has been probed again.
   const pendingHeightRef = useRef<string | null>(null);
+  const autoPreviewRef = useRef<number | null>(null);
+  const probeRef = useRef(0);
 
   const [loginOpen, setLoginOpen] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -119,10 +114,12 @@ export function useVideoEditor(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only
   }, []);
 
-  const refreshLinks = () =>
-    fetch("/api/links")
+  const loadHistory = (page = 0) =>
+    fetch(`/api/links?page=${page}`)
       .then((res) => res.json())
-      .then((data) => setRecentLinks(data.links || []))
+      .then((data) => {
+        if (Array.isArray(data.rows)) setHistory(data);
+      })
       .catch(() => {
         // Non-critical; the list just stays as-is.
       });
@@ -134,7 +131,7 @@ export function useVideoEditor(
     channel.onmessage = () => {
       setLoginOpen(false);
       router.refresh();
-      void refreshLinks();
+      void loadHistory();
     };
     return () => channel.close();
   }, [router]);
@@ -148,7 +145,7 @@ export function useVideoEditor(
   );
 
   useEffect(() => {
-    void refreshLinks();
+    void loadHistory();
   }, []);
 
   // Receive the native <video> element from the <VideoPlayer> component.
@@ -162,6 +159,18 @@ export function useVideoEditor(
     player.removeEventListener("pause", handlePlayerPaused);
     player.addEventListener("playing", handlePlayerPlaying);
     player.addEventListener("pause", handlePlayerPaused);
+
+    const from = autoPreviewRef.current;
+    if (from === null) return;
+    autoPreviewRef.current = null;
+    const play = () => playFrom(player, from);
+    if (player.readyState >= HTMLMediaElement.HAVE_METADATA) play();
+    else player.addEventListener("loadedmetadata", play, { once: true });
+  };
+
+  const playFrom = (player: HTMLVideoElement, seconds: number) => {
+    player.currentTime = seconds;
+    player.play().catch(() => {});
   };
 
   const handlePlayerPlaying = () => setIsPlaying(true);
@@ -219,14 +228,15 @@ export function useVideoEditor(
   };
 
   // Auto-Load
-  const handleUrlChange = (url: string, offerStart = true) => {
+  const handleUrlChange = (url: string, offerStart = true, reload = false) => {
+    if (!reload) autoPreviewRef.current = null;
     setVideoUrl(url);
     const link = parseLink(url);
     if (link?.platform && link.key) {
       if (platformChoice !== "auto" && platformChoice !== link.platform) {
         setPlatformChoice(link.platform);
       }
-      if (link.key !== videoId) {
+      if (reload || link.key !== videoId) {
         setVideoId(link.key);
         setDownloadedFilename(null);
         setDownloadUrl(null);
@@ -240,15 +250,47 @@ export function useVideoEditor(
         // keyboard and bring the video and its controls into view.
         if (window.matchMedia("(max-width: 1023px)").matches) {
           (document.activeElement as HTMLElement | null)?.blur();
-          requestAnimationFrame(() =>
-            contentRef.current?.scrollIntoView({
-              behavior: "smooth",
-              block: "start",
-            }),
-          );
+          requestAnimationFrame(scrollToPlayer);
         }
       }
     }
+  };
+
+  const scrollToPlayer = () => {
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      contentRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const handleOpenInEditor = (row: HistoryRow) => {
+    const link = parseLink(row.sourceUrl);
+    if (!link?.key) {
+      setFailure({ title: "Could not open the clip", message: "This link is no longer supported." });
+      return;
+    }
+    const height = row.height === null ? "best" : String(row.height);
+    const [start, end] = [row.start, row.end].map((time) => time.split(":").map((part) => String(Number(part))));
+    const from = getSeconds(start[0], start[1], start[2]);
+
+    if (link.key === videoId && previewUrl && !isProbing) {
+      setVideoUrl(row.sourceUrl);
+      setSelectedHeight(height);
+      setDownloadUrl(null);
+      if (downloadedFilename) {
+        autoPreviewRef.current = from;
+        setDownloadedFilename(null);
+      } else if (playerRef.current) {
+        playFrom(playerRef.current, from);
+      }
+    } else {
+      pendingHeightRef.current = height;
+      autoPreviewRef.current = from;
+      handleUrlChange(row.sourceUrl, false, true);
+    }
+    applyTimes(start, end);
+    setFormat(row.format as MediaFormat);
+    setCustomFilename(reusableName(row.name));
+    requestAnimationFrame(scrollToPlayer);
   };
 
   // One round-trip: validates the URL, reads video info, and resolves the
@@ -256,6 +298,7 @@ export function useVideoEditor(
   const probeVideo = async (url: string) => {
     const restoredHeight = pendingHeightRef.current;
     pendingHeightRef.current = null;
+    const probe = ++probeRef.current;
     setIsProbing(true);
     setPreviewUrl("");
     setHeights([]);
@@ -266,6 +309,7 @@ export function useVideoEditor(
         body: JSON.stringify({ url }),
       });
       const data = await res.json();
+      if (probe !== probeRef.current) return;
       if (data.maintenance) router.refresh();
       if (!res.ok) throw new Error(data.error || "Failed to read video info");
 
@@ -285,11 +329,13 @@ export function useVideoEditor(
       // Only announce success once info + preview are actually ready.
       toast.success("Video loaded!");
     } catch (err: unknown) {
+      if (probe !== probeRef.current) return;
       const message = err instanceof Error ? err.message : "Probe failed";
       setFailure({ title: "Could not load video", message });
       setSelectedHeight("best");
+      autoPreviewRef.current = null;
     } finally {
-      setIsProbing(false);
+      if (probe === probeRef.current) setIsProbing(false);
     }
   };
 
@@ -396,54 +442,69 @@ export function useVideoEditor(
       return;
     }
 
-    setIsDownloading(true);
     setDownloadUrl(null);
-    const finalFilename = filename.trim() || `clip-${Date.now()}`;
-    const startStr = getformattedTime(startH, startM, startS);
-    const endStr = getformattedTime(endH, endM, endS);
+    const data = await makeClip({
+      url: parsedLink?.url ?? videoUrl,
+      start: getformattedTime(startH, startM, startS),
+      end: getformattedTime(endH, endM, endS),
+      filename: filename.trim() || `clip-${Date.now()}`,
+      height: selectedHeight === "best" ? undefined : Number(selectedHeight),
+      format,
+    });
+    if (data?.file) setDownloadedFilename(data.file);
+    if (data?.downloadUrl) setDownloadUrl(data.downloadUrl);
+  };
 
-    const promise = fetch("/api/download", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: parsedLink?.url ?? videoUrl,
-        start: startStr,
-        end: endStr,
-        filename: finalFilename,
-        height: selectedHeight === "best" ? undefined : Number(selectedHeight),
-        format,
-      }),
-    }).then(async (res) => {
+  const makeClip = async (clip: {
+    url: string;
+    start: string;
+    end: string;
+    filename: string;
+    height: number | undefined;
+    format: string;
+  }) => {
+    setIsDownloading(true);
+    const toastId = toast.loading("Clipping...");
+    try {
+      const res = await fetch("/api/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(clip),
+      });
       const data = await res.json();
       // The server reports the balance on success and when it has run out.
       if (typeof data.credits === "number") setCredits(data.credits);
       if (data.maintenance) router.refresh();
       if (!res.ok) throw new Error(data.error || "Failed");
-      return data;
-    });
-
-    const toastId = toast.loading("Downloading...");
-    try {
-      const data = await promise;
-      if (data.file) setDownloadedFilename(data.file);
-      if (data.downloadUrl) setDownloadUrl(data.downloadUrl);
-      refreshLinks();
+      void loadHistory();
       toast.success(
         typeof data.credits === "number"
-          ? `Download complete: ${data.name} (${data.credits} ${data.credits === 1 ? "credit" : "credits"} left)`
-          : `Download complete: ${data.name}`,
+          ? `Clip ready: ${data.name} (${data.credits} ${data.credits === 1 ? "credit" : "credits"} left)`
+          : `Clip ready: ${data.name}`,
         { id: toastId },
       );
+      return data as { file?: string; downloadUrl?: string };
     } catch (err: unknown) {
       toast.dismiss(toastId);
       setFailure({
-        title: "Download failed",
-        message: err instanceof Error ? err.message : "Download failed",
+        title: "Could not make the clip",
+        message: err instanceof Error ? err.message : "Something went wrong",
       });
+      return null;
     } finally {
       setIsDownloading(false);
     }
   };
+
+  const handleClipAgain = (row: HistoryRow) =>
+    makeClip({
+      url: row.sourceUrl,
+      start: row.start,
+      end: row.end,
+      filename: reusableName(row.name),
+      height: row.height ?? undefined,
+      format: row.format,
+    });
 
   const handlePreview = () => {
     const player = playerRef.current;
@@ -456,12 +517,10 @@ export function useVideoEditor(
   // Plays a past download in the main player, scrolled into view on mobile.
   const handlePreviewFile = (file: string) => {
     setDownloadedFilename(file);
-    if (window.matchMedia("(max-width: 1023px)").matches) {
-      contentRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    scrollToPlayer();
   };
 
-  const handleDeleteFile = async (link: ActiveLink) => {
+  const handleDeleteFile = async (link: HistoryRow) => {
     try {
       const res = await fetch("/api/links", {
         method: "DELETE",
@@ -478,7 +537,7 @@ export function useVideoEditor(
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Delete failed");
     }
-    void refreshLinks();
+    void loadHistory(history.page);
   };
 
   const handleOpenFolder = async () => {
@@ -505,7 +564,7 @@ export function useVideoEditor(
       format,
       isProbing,
       downloadUrl,
-      recentLinks,
+      history,
       isLocalhost,
       loginOpen,
       failure,
@@ -520,7 +579,7 @@ export function useVideoEditor(
       },
     },
     setters: {
-      setVideoUrl: handleUrlChange,
+      setVideoUrl: (url: string) => handleUrlChange(url),
       setPlatformChoice,
       setDownloadedFilename,
       setFilename: handleFilenameChange,
@@ -537,6 +596,9 @@ export function useVideoEditor(
     },
     actions: {
       handleDownload,
+      handleClipAgain,
+      handleOpenInEditor,
+      loadHistory,
       saveDraft,
       handlePreview,
       handlePreviewFile,

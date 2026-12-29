@@ -121,7 +121,7 @@ export function VideoPlayer({ src, className, onPlayer, range, loadRetries = 0 }
   const rangeEnd = range && (range.end > range.start ? range.end : duration);
   const showRange = !!range && duration > 0 && (range.start > 0 || range.end > 0);
 
-  const iconButton = "flex size-9 items-center justify-center rounded-base text-white/90 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
+  const iconButton = "flex h-9 w-8 flex-none sm:w-9 items-center justify-center rounded-base text-white/90 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
 
   return (
     <div ref={wrapRef} className={`${className ?? ""} group bg-black text-white select-none`}>
@@ -184,7 +184,7 @@ export function VideoPlayer({ src, className, onPlayer, range, loadRetries = 0 }
           <button type="button" aria-label={`Forward ${SKIP_SECONDS} seconds`} onClick={() => seek(time + SKIP_SECONDS)} className={iconButton}>
             <FastForward className="size-4 fill-current" />
           </button>
-          <span className="ml-2 tabular-nums text-white/90">
+          <span className="ml-1 whitespace-nowrap tabular-nums text-white/90 sm:ml-2">
             {formatTime(time)} / {formatTime(duration)}
           </span>
           <span className="flex-1" />

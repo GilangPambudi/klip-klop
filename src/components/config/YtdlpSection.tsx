@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { RefreshCw, Undo2, Zap } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { fieldLabel, Section } from "@/components/config/Section";
+import { Facts, fieldLabel, Section } from "@/components/config/Section";
 import type { YtdlpChannel, YtdlpStatus, YtdlpTestResult } from "@/lib/ytdlp-admin";
 
 async function send<T>(method: string, body?: unknown): Promise<T> {
@@ -74,24 +75,25 @@ export function YtdlpSection({ onFail }: YtdlpSectionProps) {
             title="yt-dlp"
             hint="When videos stop loading (for example &quot;Requested format is not available&quot;), test a link first. If the hint says so, update; if stable is already the newest, try nightly. Roll back swaps to the version before the last update."
         >
-            <p className="text-xs sm:text-sm">
-                {status === null
-                    ? statusError ? `Could not read the version: ${statusError}` : "Checking version..."
-                    : [
-                          `Installed ${status.version ?? "unknown"}${status.channel ? ` (${status.channel})` : ""}`,
-                          `newest stable ${status.latestStable ?? "unknown"}`,
-                          status.backupVersion ? `previous ${status.backupVersion}` : "no previous version",
-                      ].join(" · ")}
-                {outdated && <span className="font-heading"> · update available</span>}
-            </p>
-            <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant={outdated ? "default" : "neutral"} disabled={!!busy || !status} onClick={() => void change("update to stable", { action: "update", channel: "stable" })}>
+            {status === null ? (
+                <p className="text-sm">{statusError ? `Could not read the version: ${statusError}` : "Checking version..."}</p>
+            ) : (
+                <Facts
+                    facts={[
+                        ["Installed", `${status.version ?? "unknown"}${status.channel ? ` (${status.channel})` : ""}`],
+                        ["Newest stable", outdated ? <span className="font-heading">{status.latestStable}, update available</span> : (status.latestStable ?? "unknown")],
+                        ["Previous", status.backupVersion ?? "None"],
+                    ]}
+                />
+            )}
+            <div className="grid gap-2 sm:flex">
+                <Button size="sm" variant={outdated ? "default" : "secondary"} disabled={!!busy || !status} onClick={() => void change("update to stable", { action: "update", channel: "stable" })}>
                     <RefreshCw /> {busy === "update to stable" ? "Updating..." : "Update to stable"}
                 </Button>
-                <Button size="sm" variant="neutral" disabled={!!busy || !status} onClick={() => void change("update to nightly", { action: "update", channel: "nightly" })}>
+                <Button size="sm" variant="outline" disabled={!!busy || !status} onClick={() => void change("update to nightly", { action: "update", channel: "nightly" })}>
                     <RefreshCw /> {busy === "update to nightly" ? "Updating..." : "Update to nightly"}
                 </Button>
-                <Button size="sm" variant="neutral" disabled={!!busy || !status?.backupVersion} onClick={() => void change("roll back", { action: "rollback" })}>
+                <Button size="sm" variant="outline" disabled={!!busy || !status?.backupVersion} onClick={() => void change("roll back", { action: "rollback" })}>
                     <Undo2 /> {busy === "roll back" ? "Rolling back..." : "Roll back"}
                 </Button>
             </div>
@@ -99,7 +101,7 @@ export function YtdlpSection({ onFail }: YtdlpSectionProps) {
                 <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-base border-2 border-border bg-background p-2 text-xs">{output}</pre>
             )}
             <div className="flex flex-col gap-1.5">
-                <Label htmlFor="ytdlp-test" className={fieldLabel}>Test a link (same as loading it in the editor, through cookies and proxies)</Label>
+                <Label htmlFor="ytdlp-test" className={fieldLabel}>Test a link, as the editor loads it</Label>
                 <div className="flex gap-2">
                     <Input
                         id="ytdlp-test"
@@ -108,21 +110,23 @@ export function YtdlpSection({ onFail }: YtdlpSectionProps) {
                         value={testUrl}
                         onChange={(e) => setTestUrl(e.target.value)}
                     />
-                    <Button variant="neutral" className="flex-none" disabled={!!busy || !testUrl.trim()} onClick={() => void runTest()}>
+                    <Button variant="secondary" className="flex-none" disabled={!!busy || !testUrl.trim()} onClick={() => void runTest()}>
                         <Zap /> {busy === "test" ? "Testing..." : "Test"}
                     </Button>
                 </div>
             </div>
             {result && (
-                <div className="flex flex-col gap-1 text-xs sm:text-sm">
-                    <span className="font-heading">
-                        {result.ok ? `✓ ${result.title ?? "Loaded"}` : "✗ Failed"} · {(result.ms / 1000).toFixed(1)}s
-                    </span>
+                <div className="flex flex-col gap-1 text-sm">
+                    <div className="flex items-start gap-2.5">
+                        <Badge variant={result.ok ? "default" : "destructive"}>{result.ok ? "Loaded" : "Failed"}</Badge>
+                        {result.ok && result.title && <span className="min-w-0 font-heading wrap-anywhere">{result.title}</span>}
+                        <span className="ml-auto flex-none text-muted-foreground">{(result.ms / 1000).toFixed(1)}s</span>
+                    </div>
                     {result.error && <span className="break-words">{result.error}</span>}
                     {result.warnings.map((w) => (
                         <span key={w} className="break-words text-muted-foreground">{w}</span>
                     ))}
-                    {result.hint && <span className="font-heading">→ {result.hint}</span>}
+                    {result.hint && <span className="font-heading">{result.hint}</span>}
                 </div>
             )}
         </Section>

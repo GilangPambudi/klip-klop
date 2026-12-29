@@ -52,7 +52,7 @@ export function LoginDialog({ open, onOpenChange, providers, onBeforeRedirect }:
                 <AlertDialogHeader>
                     <AlertDialogTitle>Log in</AlertDialogTitle>
                     <AlertDialogDescription>
-                        Downloading needs an account. Your clip settings are kept, and your downloads are only visible to you.
+                        Making a clip needs an account. Your settings are kept, and your clips are only visible to you.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

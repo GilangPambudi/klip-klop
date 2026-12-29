@@ -2,9 +2,11 @@ import {
   bigint,
   boolean,
   datetime,
+  foreignKey,
   index,
   int,
   mysqlTable,
+  primaryKey,
   varchar,
 } from "drizzle-orm/mysql-core";
 
@@ -81,9 +83,44 @@ export const downloads = mysqlTable(
     startTime: varchar("start_time", { length: 8 }).notNull(),
     endTime: varchar("end_time", { length: 8 }).notNull(),
     format: varchar("format", { length: 8 }).notNull(),
+    height: int("height"),
+    fileDownloads: int("file_downloads").notNull().default(0),
     createdAt: datetime("created_at").notNull(),
     /** The file is gone after this: retention ran out, or the owner deleted it. */
     expiresAt: datetime("expires_at").notNull(),
   },
   (table) => [index("downloads_user_idx").on(table.userId)],
+);
+
+export const announcements = mysqlTable("announcements", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 100 }).notNull(),
+  body: varchar("body", { length: 1000 }).notNull().default(""),
+  userId: varchar("user_id", { length: 80 }).references(() => users.id, { onDelete: "cascade" }),
+  credits: int("credits").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: datetime("created_at").notNull(),
+  expiresAt: datetime("expires_at"),
+});
+
+export const announcementRecipients = mysqlTable(
+  "announcement_recipients",
+  {
+    announcementId: int("announcement_id").notNull(),
+    userId: varchar("user_id", { length: 80 }).notNull(),
+    readAt: datetime("read_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.announcementId, table.userId] }),
+    foreignKey({
+      name: "announcement_recipients_announcement_fk",
+      columns: [table.announcementId],
+      foreignColumns: [announcements.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "announcement_recipients_user_fk",
+      columns: [table.userId],
+      foreignColumns: [users.id],
+    }).onDelete("cascade"),
+  ],
 );

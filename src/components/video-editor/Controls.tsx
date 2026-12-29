@@ -1,26 +1,5 @@
-import React from "react";
-import {
-  Activity,
-  Play,
-  Download,
-  Loader2,
-  FolderOpen,
-  Copy,
-  ExternalLink,
-  History,
-  Trash2,
-} from "lucide-react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import React, { useState } from "react";
+import { Activity, Play, Download, Loader2, FolderOpen, Copy, History, Scissors } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -38,23 +17,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { AUDIO_FORMATS, isAudioFormat, type MediaFormat } from "@/lib/formats";
+import type { DownloadHistory, HistoryRow } from "@/lib/links";
+import { ClipHistory } from "@/components/video-editor/ClipHistory";
 import { heldLabel } from "@/components/video-editor/UserMenu";
 
 interface TimeState {
   h: string;
   m: string;
   s: string;
-}
-
-interface ActiveLink {
-  token: string;
-  /** Name on disk, used to play it back. */
-  file: string;
-  /** Name to show. */
-  name: string;
-  createdAt: number;
-  expiresAt: number;
-  size: number;
 }
 
 interface ControlsProps {
@@ -79,7 +49,7 @@ interface ControlsProps {
   setFormat: (v: MediaFormat) => void;
   isProbing: boolean;
   downloadUrl: string | null;
-  recentLinks: ActiveLink[];
+  history: DownloadHistory;
   isLocalhost: boolean;
   isDownloading: boolean;
   /** Credits left; null when downloads are not charged (unlimited, signed out, local). */
@@ -91,23 +61,13 @@ interface ControlsProps {
   downloadedFilename: string | null;
   onPreview: () => void;
   onPreviewFile: (file: string) => void;
-  onDeleteFile: (link: ActiveLink) => void;
+  onDeleteFile: (row: HistoryRow) => void;
+  onClipAgain: (row: HistoryRow) => void;
+  onOpenInEditor: (row: HistoryRow) => void;
+  onHistoryPage: (page: number) => void;
   onDownload: () => void;
   onOpenFolder: () => void;
   onInputFocus: (e: React.FocusEvent<HTMLInputElement>) => void;
-}
-
-function formatSize(bytes: number) {
-  const mb = bytes / (1024 * 1024);
-  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb.toFixed(1)} MB`;
-}
-
-function formatRemaining(expiresAt: number) {
-  const ms = expiresAt - Date.now();
-  if (ms <= 0) return "expired";
-  const hours = Math.floor(ms / 3_600_000);
-  if (hours >= 1) return `${hours}h`;
-  return `${Math.max(1, Math.floor(ms / 60_000))}m`;
 }
 
 export function Controls({
@@ -124,7 +84,7 @@ export function Controls({
   setFormat,
   isProbing,
   downloadUrl,
-  recentLinks,
+  history,
   isLocalhost,
   isDownloading,
   credits,
@@ -135,6 +95,9 @@ export function Controls({
   onPreview,
   onPreviewFile,
   onDeleteFile,
+  onClipAgain,
+  onOpenInEditor,
+  onHistoryPage,
   onDownload,
   onOpenFolder,
   onInputFocus,
@@ -143,16 +106,24 @@ export function Controls({
     navigator.clipboard.writeText(new URL(url, window.location.origin).href);
     toast.success("Link copied to clipboard");
   };
+  const [tab, setTab] = useState("trim");
+  const blockedReason = banned
+    ? "Account banned"
+    : credits !== 0
+      ? null
+      : heldUntil
+        ? heldLabel(heldUntil)
+        : "No credits left";
 
   return (
     <Card className="flex flex-col overflow-hidden p-3 lg:h-full lg:p-4">
-      <Tabs defaultValue="trim" className="flex min-h-0 flex-1 flex-col">
+      <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
         <TabsList className="grid w-full grid-cols-2 flex-none">
-          <TabsTrigger value="trim" className="text-xs sm:text-sm">
+          <TabsTrigger value="trim" className="text-sm">
             <Activity className="size-4" /> Controls
           </TabsTrigger>
-          <TabsTrigger value="recent" className="text-xs sm:text-sm">
-            <History className="size-4" /> Downloads
+          <TabsTrigger value="history" className="text-sm">
+            <History className="size-4" /> History
           </TabsTrigger>
         </TabsList>
 
@@ -162,12 +133,12 @@ export function Controls({
               clipped, and the full right padding so the scrollbar sits beside the fields, not on them. */}
           <ScrollArea className="h-full -ml-1 -mr-3 lg:-mr-4">
             <div data-tab-content className="space-y-4 py-3 pl-1 pr-3 lg:space-y-5 lg:py-4 lg:pr-4">
-              <p className="text-muted-foreground text-xs">
-                Set Start/End to 00:00:00 to ignore/full download.
+              <p className="text-muted-foreground text-sm">
+                Leave Start and End at 0 to clip the whole video.
               </p>
 
               <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2 lg:block lg:space-y-2">
-                <Label className="text-muted-foreground text-xs sm:text-sm">Start Time</Label>
+                <Label className="text-muted-foreground text-sm">Start Time</Label>
                 <div className="flex min-w-0 items-center gap-2">
                   <Input
                     onFocus={onInputFocus}
@@ -204,7 +175,7 @@ export function Controls({
               </div>
 
               <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2 lg:block lg:space-y-2">
-                <Label className="text-muted-foreground text-xs sm:text-sm">End Time</Label>
+                <Label className="text-muted-foreground text-sm">End Time</Label>
                 <div className="flex min-w-0 items-center gap-2">
                   <Input
                     onFocus={onInputFocus}
@@ -241,9 +212,9 @@ export function Controls({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-muted-foreground text-xs sm:text-sm">Filename</Label>
+                <Label className="text-muted-foreground text-sm">Filename</Label>
                 <Input
-                  placeholder="Auto-generated from video title"
+                  placeholder="From the video title"
                   value={filename}
                   onChange={(e) => setFilename(e.target.value)}
                 />
@@ -252,7 +223,7 @@ export function Controls({
               {/* Format + quality side by side, like clipscutter; both values are short. */}
               <div className="grid grid-cols-2 gap-3">
               <div className="min-w-0 space-y-2">
-                <Label className="text-muted-foreground text-xs sm:text-sm">Format</Label>
+                <Label className="text-muted-foreground text-sm">Format</Label>
                 <Select
                   value={format}
                   onValueChange={(v) => setFormat(v as MediaFormat)}
@@ -279,7 +250,7 @@ export function Controls({
               </div>
 
               <div className="min-w-0 space-y-2">
-                <Label className="text-muted-foreground text-xs sm:text-sm">Quality</Label>
+                <Label className="text-muted-foreground text-sm">Quality</Label>
                 {isAudioFormat(format) ? (
                   // YouTube audio tops out around 128–160 kbps, so "best" is the only useful choice.
                   <Select value="best" disabled>
@@ -297,11 +268,7 @@ export function Controls({
                     disabled={isProbing || !videoId}
                   >
                     <SelectTrigger className="w-full">
-                      <SelectValue
-                        placeholder={
-                          isProbing ? "Loading..." : "Select resolution"
-                        }
-                      />
+                      <SelectValue placeholder={isProbing ? "Loading..." : "Best"} />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="best">Best available</SelectItem>
@@ -317,38 +284,26 @@ export function Controls({
               </div>
 
               {downloadUrl && (
-                <div className="space-y-2 rounded-base border-2 border-border p-3">
-                  <Label className="text-muted-foreground text-xs sm:text-xs">
-                    Share link (temporary)
-                  </Label>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="neutral"
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => copyLink(downloadUrl)}
-                    >
-                      <Copy className="mr-2 h-4 w-4" /> Copy
-                    </Button>
-                    <Button
-                      variant="neutral"
-                      size="sm"
-                      className="flex-1"
-                      asChild
-                    >
+                <div className="animate-in fade-in-0 slide-in-from-top-2 duration-300 space-y-2 rounded-base border-2 border-border p-3">
+                  <p className="text-sm font-heading">Your clip is ready</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="secondary" size="sm" className="min-w-fit flex-1" asChild>
                       <a href={downloadUrl} download>
-                        <ExternalLink className="mr-2 h-4 w-4" /> Download
+                        <Download /> Download
                       </a>
+                    </Button>
+                    <Button variant="outline" size="sm" className="min-w-fit flex-1" onClick={() => copyLink(downloadUrl)}>
+                      <Copy /> Copy link
                     </Button>
                   </div>
                 </div>
               )}
 
               {/* Mobile: a bar fixed to the bottom of the viewport. Desktop: inline at the end of the panel. */}
-              <div className="fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t-2 border-border bg-secondary-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:z-auto lg:grid lg:grid-cols-2 lg:gap-3 lg:border-0 lg:bg-transparent lg:p-0 lg:pt-1">
+              <div className="fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t-2 border-border bg-secondary-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:z-auto lg:flex-wrap lg:gap-3 lg:border-0 lg:bg-transparent lg:p-0 lg:pt-1">
                 {isLocalhost && (
                   <Button
-                    variant="neutral"
+                    variant="outline"
                     size="icon"
                     className="flex-none lg:hidden"
                     aria-label="Open folder"
@@ -358,38 +313,32 @@ export function Controls({
                   </Button>
                 )}
                 <Button
-                  variant="neutral"
-                  className="flex-none"
+                  variant="secondary"
+                  className="flex-none lg:min-w-fit lg:flex-1"
                   onClick={onPreview}
                   disabled={!!downloadedFilename}
                 >
                   <Play /> Preview
                 </Button>
                 <Button
-                  className="flex-1"
+                  className="min-w-0 flex-1 lg:min-w-fit"
                   onClick={onDownload}
-                  disabled={isDownloading || !videoId || banned || credits === 0}
+                  disabled={isDownloading || !videoId || !!blockedReason}
                 >
                   {/* The balance sits where it gets spent; null = not charged, so nothing to show. */}
-                  {banned ? (
-                    "Account banned"
-                  ) : credits === 0 && heldUntil ? (
-                    heldLabel(heldUntil)
-                  ) : credits === 0 ? (
-                    "No credits left"
-                  ) : (
+                  {blockedReason ?? (
                     <>
-                      {isDownloading ? <Loader2 className="animate-spin" /> : <Download />}
-                      Download
-                      {credits !== null && <span className="opacity-70">· {credits} left</span>}
+                      {isDownloading ? <Loader2 className="animate-spin" /> : <Scissors />}
+                      Clip
+                      {credits !== null && <span className="opacity-70">{credits} left</span>}
                     </>
                   )}
                 </Button>
 
                 {isLocalhost && (
                   <Button
-                    variant="neutral"
-                    className="col-span-2 hidden w-full lg:inline-flex"
+                    variant="outline"
+                    className="hidden w-full lg:inline-flex"
                     onClick={onOpenFolder}
                   >
                     <FolderOpen /> Open Folder
@@ -400,95 +349,24 @@ export function Controls({
           </ScrollArea>
         </TabsContent>
 
-        <TabsContent
-          value="recent"
-          className="min-h-0 lg:flex-1"
-        >
+        <TabsContent value="history" className="min-h-0 lg:flex-1">
           <ScrollArea className="h-full -ml-1 -mr-3 lg:-mr-4">
             <div className="py-3 pl-1 pr-3 lg:py-4 lg:pr-4">
-              {recentLinks.length === 0 ? (
-                <div data-tab-content className="text-muted-foreground flex flex-col items-center justify-center py-16 text-center">
-                  <History className="mb-3 h-10 w-10 opacity-40" />
-                  <p className="text-sm">No downloads yet</p>
-                  <p className="text-xs">
-                    Links use the configured retention period.
-                  </p>
-                </div>
-              ) : (
-                <div data-tab-content className="space-y-2">
-                  {recentLinks.map((link) => (
-                    <div
-                      key={link.token}
-                      className="space-y-1.5 rounded-base border-2 border-border p-3"
-                    >
-                      <p className="font-mono text-sm leading-snug break-all">
-                        {link.name}
-                      </p>
-                      <p className="text-muted-foreground text-xs">
-                        {formatSize(link.size)} &middot; expires in{" "}
-                        {formatRemaining(link.expiresAt)}
-                      </p>
-                      <div className="flex gap-2 pt-0.5">
-                        <Button
-                          variant="neutral"
-                          size="sm"
-                          className="size-9 flex-none px-0 lg:size-7"
-                          aria-label="Preview"
-                          title="Preview"
-                          onClick={() => onPreviewFile(link.file)}
-                        >
-                          <Play className="h-3 w-3" />
-                        </Button>
-                        <Button
-                          variant="neutral"
-                          size="sm"
-                          className="h-9 min-w-0 flex-1 text-xs lg:h-7"
-                          onClick={() => copyLink(`/api/d/${link.token}`)}
-                        >
-                          <Copy className="h-3 w-3" /> Copy<span className="lg:hidden"> link</span>
-                        </Button>
-                        <Button
-                          variant="neutral"
-                          size="sm"
-                          className="h-9 min-w-0 flex-1 text-xs lg:h-7"
-                          asChild
-                        >
-                          <a href={`/api/d/${link.token}`} download>
-                            <Download className="h-3 w-3" /> <span className="lg:hidden">Download</span><span className="hidden lg:inline">Get</span>
-                          </a>
-                        </Button>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button
-                              variant="neutral"
-                              size="sm"
-                              className="size-9 flex-none px-0 lg:size-7"
-                              aria-label="Delete"
-                              title="Delete"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Delete this download?</AlertDialogTitle>
-                              <AlertDialogDescription className="wrap-anywhere">
-                                {link.name} will be removed from the server and its share link will stop working.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => onDeleteFile(link)}>
-                                Delete
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <ClipHistory
+                history={history}
+                credits={credits}
+                blockedReason={blockedReason}
+                isClipping={isDownloading}
+                onPage={onHistoryPage}
+                onCopy={copyLink}
+                onPreview={onPreviewFile}
+                onDelete={onDeleteFile}
+                onClipAgain={onClipAgain}
+                onOpenInEditor={(row) => {
+                  setTab("trim");
+                  onOpenInEditor(row);
+                }}
+              />
             </div>
           </ScrollArea>
         </TabsContent>

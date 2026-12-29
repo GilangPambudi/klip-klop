@@ -1,11 +1,12 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, like, or, sql } from "drizzle-orm";
 import { DOWNLOAD_DIR } from "./downloader";
-import { displayName } from "./filenames";
+import { displayName, heightFromName } from "./filenames";
+import { parseLink, platformLabel } from "./platforms";
 import { db } from "./db/index";
-import { downloads } from "./db/schema";
+import { downloads, users } from "./db/schema";
 import { getConfig } from "./db/config";
 
 /** How long a finished download lives, from `retention_hours` in the config table. */
@@ -21,9 +22,10 @@ interface NewLink {
   start: string;
   end: string;
   format: string;
+  height: number | null;
 }
 
-export async function createLink({ file, owner, sourceUrl, start, end, format }: NewLink) {
+export async function createLink({ file, owner, sourceUrl, start, end, format, height }: NewLink) {
   const token = crypto.randomBytes(9).toString("base64url");
   const now = Date.now();
   await db().insert(downloads).values({
@@ -34,6 +36,7 @@ export async function createLink({ file, owner, sourceUrl, start, end, format }:
     startTime: start,
     endTime: end,
     format,
+    height,
     createdAt: new Date(now),
     expiresAt: new Date(now + (await retentionMs())),
   });
@@ -54,42 +57,151 @@ export async function resolveLink(token: string) {
   return { filePath, filename: displayName(row.userId, path.basename(row.file)) };
 }
 
-export interface ActiveLink {
-  token: string;
-  /** Name on disk; what /api/video?file= expects. */
-  file: string;
-  /** Name to show: the file without its owner prefix. */
-  name: string;
-  createdAt: number;
-  expiresAt: number;
-  size: number;
+export async function countFileDownload(token: string) {
+  await db()
+    .update(downloads)
+    .set({ fileDownloads: sql`${downloads.fileDownloads} + 1` })
+    .where(eq(downloads.token, token));
 }
 
-/** The owner's links whose file still exists and whose retention window has not closed. */
-export async function listLinks(owner: string): Promise<ActiveLink[]> {
+const HISTORY_PAGE = 10;
+const ALL_CLIPS_PAGE = 20;
+
+export interface HistoryRow {
+  token: string;
+  file: string;
+  name: string;
+  platform: string;
+  sourceUrl: string;
+  start: string;
+  end: string;
+  format: string;
+  height: number | null;
+  createdAt: string;
+  expiresAt: string;
+  available: boolean;
+  size: number | null;
+  fileDownloads: number;
+}
+
+export interface ClipRow extends HistoryRow {
+  userId: string;
+  userName: string;
+}
+
+export interface AllClips {
+  rows: ClipRow[];
+  total: number;
+  pages: number;
+  page: number;
+}
+
+export interface DownloadHistory {
+  rows: HistoryRow[];
+  total: number;
+  pages: number;
+  page: number;
+}
+
+export const EMPTY_HISTORY: DownloadHistory = { rows: [], total: 0, pages: 1, page: 0 };
+
+export function pageFrom(params: URLSearchParams) {
+  const page = Number(params.get("page"));
+  return Number.isSafeInteger(page) && page > 0 ? page : 0;
+}
+
+export async function userHistory(owner: string, wanted: number): Promise<DownloadHistory> {
+  const [{ total }] = await db()
+    .select({ total: count() })
+    .from(downloads)
+    .where(eq(downloads.userId, owner));
+  const pages = Math.max(1, Math.ceil(total / HISTORY_PAGE));
+  const page = Math.min(wanted, pages - 1);
   const rows = await db()
     .select()
     .from(downloads)
-    .where(and(eq(downloads.userId, owner), gt(downloads.expiresAt, new Date())))
-    .orderBy(desc(downloads.createdAt));
+    .where(eq(downloads.userId, owner))
+    .orderBy(desc(downloads.createdAt), desc(downloads.token))
+    .limit(HISTORY_PAGE)
+    .offset(page * HISTORY_PAGE);
 
-  const links: ActiveLink[] = [];
-  for (const row of rows) {
-    const file = path.basename(row.file);
-    try {
-      links.push({
-        token: row.token,
-        file,
-        name: displayName(owner, file),
-        createdAt: row.createdAt.getTime(),
-        expiresAt: row.expiresAt.getTime(),
-        size: fs.statSync(path.join(DOWNLOAD_DIR, file)).size,
-      });
-    } catch {
-      // File is gone; skip it.
-    }
-  }
-  return links;
+  return {
+    total,
+    pages,
+    page,
+    rows: rows.map(historyRow),
+  };
+}
+
+function historyRow(row: typeof downloads.$inferSelect): HistoryRow {
+  const file = path.basename(row.file);
+  const stat =
+    row.expiresAt > new Date()
+      ? fs.statSync(path.join(DOWNLOAD_DIR, file), { throwIfNoEntry: false })
+      : undefined;
+  const platform = parseLink(row.sourceUrl)?.platform;
+  return {
+    token: row.token,
+    file,
+    name: displayName(row.userId, file),
+    platform: platform ? platformLabel(platform) : "Unknown",
+    sourceUrl: row.sourceUrl,
+    start: row.startTime,
+    end: row.endTime,
+    format: row.format,
+    height: row.height ?? heightFromName(file),
+    createdAt: row.createdAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(),
+    available: !!stat,
+    size: stat?.size ?? null,
+    fileDownloads: row.fileDownloads,
+  };
+}
+
+const CLIP_ORDER = {
+  newest: [desc(downloads.createdAt)],
+  oldest: [asc(downloads.createdAt)],
+  user: [asc(users.name), desc(downloads.createdAt)],
+  downloads: [desc(downloads.fileDownloads), desc(downloads.createdAt)],
+};
+
+export async function allClips(params: URLSearchParams): Promise<AllClips> {
+  const wanted = pageFrom(params);
+  const sort = params.get("sort") ?? "";
+  const order = Object.hasOwn(CLIP_ORDER, sort) ? CLIP_ORDER[sort as keyof typeof CLIP_ORDER] : CLIP_ORDER.newest;
+  const query = (params.get("q") ?? "").trim().slice(0, 200);
+  const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+  const matches = query
+    ? or(
+        like(users.name, pattern),
+        like(users.id, pattern),
+        like(downloads.file, pattern),
+        like(downloads.sourceUrl, pattern),
+      )
+    : undefined;
+
+  const [{ total }] = await db()
+    .select({ total: count() })
+    .from(downloads)
+    .innerJoin(users, eq(users.id, downloads.userId))
+    .where(matches);
+  const pages = Math.max(1, Math.ceil(total / ALL_CLIPS_PAGE));
+  const page = Math.min(wanted, pages - 1);
+  const rows = await db()
+    .select({ download: downloads, userName: users.name })
+    .from(downloads)
+    .innerJoin(users, eq(users.id, downloads.userId))
+    .where(matches)
+    .orderBy(...order, desc(downloads.token))
+    .limit(ALL_CLIPS_PAGE)
+    .offset(page * ALL_CLIPS_PAGE);
+
+  return {
+    total,
+    pages,
+    page,
+    rows: rows.map(({ download, userName }) => ({ ...historyRow(download), userId: download.userId, userName })),
+  };
 }
 
 /**

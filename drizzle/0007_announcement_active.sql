@@ -1,0 +1,1 @@
+ALTER TABLE `announcements` ADD `active` boolean DEFAULT true NOT NULL;

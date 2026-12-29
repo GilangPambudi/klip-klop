@@ -5,10 +5,8 @@ import Link from "next/link";
 import { LogOut, Settings, User } from "lucide-react";
 import {
     AlertDialog,
-    AlertDialogCancel,
     AlertDialogContent,
     AlertDialogDescription,
-    AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -26,7 +24,6 @@ import { ModeToggle } from "@/components/mode-toggle";
 import { PROVIDER_LABELS } from "@/components/video-editor/LoginDialog";
 import { logoutAction } from "@/lib/auth-actions";
 import { cn } from "@/lib/utils";
-
 export interface SessionUser {
     name: string;
     image: string | null;
@@ -42,7 +39,7 @@ export interface SessionUser {
 }
 
 export function heldLabel(heldUntil: string) {
-    const date = new Date(heldUntil).toLocaleDateString(undefined, { dateStyle: "medium" });
+    const date = new Date(heldUntil).toLocaleDateString(undefined, { month: "short", day: "numeric" });
     return `Credits unlock ${date}`;
 }
 
@@ -69,7 +66,7 @@ export function UserMenu({ user, credits }: { user: SessionUser; credits: number
             <DropdownMenu>
                 <DropdownMenuTrigger
                     // The Avatar draws the border, so the button drops its own.
-                    className={cn(buttonVariants({ variant: "neutral", size: "icon" }), "border-0 p-0")}
+                    className={cn(buttonVariants({ variant: "outline", size: "icon" }), "border-0 p-0")}
                     aria-label={`Account: ${user.name}`}
                     title={user.name}
                 >
@@ -98,11 +95,11 @@ export function UserMenu({ user, credits }: { user: SessionUser; credits: number
             </DropdownMenu>
 
             <AlertDialog open={profileOpen} onOpenChange={setProfileOpen}>
-                <AlertDialogContent>
+                <AlertDialogContent closeButton>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Profile</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Each download uses one credit, and credits do not refill. Your downloads are only visible to you.
+                            Each clip uses one credit, and credits do not refill. Your clips are only visible to you.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <div className="flex items-center gap-4 rounded-base border-2 border-border bg-secondary-background p-3">
@@ -118,7 +115,7 @@ export function UserMenu({ user, credits }: { user: SessionUser; credits: number
                         <dt className="text-muted-foreground">Credits</dt>
                         <dd>
                             {user.banned
-                                ? "Banned: this account cannot download"
+                                ? "Banned: this account cannot make clips"
                                 : user.heldUntil && credits === 0
                                   ? `${heldLabel(user.heldUntil)}. New Discord accounts get their credits once they are old enough.`
                                   : creditsLabel(credits)}
@@ -128,9 +125,6 @@ export function UserMenu({ user, credits }: { user: SessionUser; credits: number
                         <dt className="self-center text-muted-foreground">Theme</dt>
                         <dd><ModeToggle labeled /></dd>
                     </dl>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Close</AlertDialogCancel>
-                    </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
         </>

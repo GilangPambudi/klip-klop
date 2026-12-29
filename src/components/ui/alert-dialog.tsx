@@ -1,6 +1,7 @@
 "use client"
 
-import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
+import { X } from "lucide-react"
+import { Dialog as DialogPrimitive } from "radix-ui"
 
 import * as React from "react"
 
@@ -8,60 +9,90 @@ import { buttonVariants } from "@/components/ui/button"
 
 import { cn } from "@/lib/utils"
 
+const dialogSizes = {
+  sm: "sm:max-w-[32rem]",
+  md: "sm:max-w-[min(44rem,100%-2rem)]",
+  lg: "sm:max-w-[min(76rem,100%-2rem)]",
+}
+
 function AlertDialog({
+  open,
+  children,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
-}
+}: React.ComponentProps<typeof DialogPrimitive.Root>) {
+  const [shown, setShown] = React.useState(children)
+  if (open && children !== shown) setShown(children)
 
-function AlertDialogTrigger({
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Trigger>) {
   return (
-    <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
+    <DialogPrimitive.Root open={open} {...props}>
+      {open ? children : shown}
+    </DialogPrimitive.Root>
   )
 }
 
-function AlertDialogPortal({
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Portal>) {
+function CloseButton({ className, ...props }: React.ComponentProps<"button">) {
   return (
-    <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
-  )
-}
-
-function AlertDialogOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Overlay>) {
-  return (
-    <AlertDialogPrimitive.Overlay
-      data-slot="alert-dialog-overlay"
+    <button
+      type="button"
       className={cn(
-        "fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+        "flex size-10 flex-none items-center justify-center rounded-base text-muted-foreground transition-colors hover:bg-secondary-background hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:size-5",
         className,
       )}
       {...props}
-    />
+    >
+      <X />
+    </button>
   )
 }
 
 function AlertDialogContent({
   className,
+  children,
+  closeButton,
+  size = "sm",
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  closeButton?: boolean
+  size?: keyof typeof dialogSizes
+}) {
+  const openedFrom = React.useRef<Element | null>(null)
+
   return (
-    <AlertDialogPortal>
-      <AlertDialogOverlay />
-      <AlertDialogPrimitive.Content
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay duration-200 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-150 data-[state=closed]:fill-mode-forwards" />
+      <DialogPrimitive.Content
         data-slot="alert-dialog-content"
+        onOpenAutoFocus={(event) => {
+          const active = document.activeElement
+          const menuTrigger = active?.closest("[role=menu]")?.getAttribute("aria-labelledby")
+          openedFrom.current = menuTrigger ? document.getElementById(menuTrigger) : active
+          onOpenAutoFocus?.(event)
+        }}
+        onCloseAutoFocus={(event) => {
+          const closed = !(event.target as Element).isConnected
+          if (closed && openedFrom.current instanceof HTMLElement) openedFrom.current.focus()
+          onCloseAutoFocus?.(event)
+        }}
         className={cn(
-          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-base border-2 border-border p-6 shadow-shadow duration-200 sm:max-w-lg",
+          "fixed top-[50%] left-[50%] z-50 grid max-h-[90dvh] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-5 overflow-y-auto rounded-base border-2 border-border bg-background p-6 shadow-shadow outline-none",
+          dialogSizes[size],
+          "duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-4",
+          "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:slide-out-to-bottom-2 data-[state=closed]:duration-150 data-[state=closed]:fill-mode-forwards",
+          closeButton && "[&_[data-slot=alert-dialog-header]]:pr-10",
           className,
         )}
         {...props}
-      />
-    </AlertDialogPortal>
+      >
+        {children}
+        {closeButton && (
+          <DialogPrimitive.Close asChild>
+            <CloseButton aria-label="Close" className="absolute top-4 right-4" />
+          </DialogPrimitive.Close>
+        )}
+      </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
   )
 }
 
@@ -72,7 +103,7 @@ function AlertDialogHeader({
   return (
     <div
       data-slot="alert-dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      className={cn("flex flex-col gap-1.5", className)}
       {...props}
     />
   )
@@ -86,7 +117,7 @@ function AlertDialogFooter({
     <div
       data-slot="alert-dialog-footer"
       className={cn(
-        "flex flex-col-reverse gap-3 sm:flex-row sm:justify-end",
+        "flex flex-col-reverse gap-3 sm:flex-row sm:flex-wrap sm:justify-end",
         className,
       )}
       {...props}
@@ -97,9 +128,9 @@ function AlertDialogFooter({
 function AlertDialogTitle({
   className,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Title>) {
+}: React.ComponentProps<typeof DialogPrimitive.Title>) {
   return (
-    <AlertDialogPrimitive.Title
+    <DialogPrimitive.Title
       data-slot="alert-dialog-title"
       className={cn("text-lg font-heading", className)}
       {...props}
@@ -110,9 +141,9 @@ function AlertDialogTitle({
 function AlertDialogDescription({
   className,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Description>) {
+}: React.ComponentProps<typeof DialogPrimitive.Description>) {
   return (
-    <AlertDialogPrimitive.Description
+    <DialogPrimitive.Description
       data-slot="alert-dialog-description"
       className={cn("text-sm font-base text-foreground", className)}
       {...props}
@@ -123,9 +154,9 @@ function AlertDialogDescription({
 function AlertDialogAction({
   className,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Action>) {
+}: React.ComponentProps<typeof DialogPrimitive.Close>) {
   return (
-    <AlertDialogPrimitive.Action
+    <DialogPrimitive.Close
       className={cn(buttonVariants(), className)}
       {...props}
     />
@@ -135,20 +166,18 @@ function AlertDialogAction({
 function AlertDialogCancel({
   className,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>) {
+}: React.ComponentProps<typeof DialogPrimitive.Close>) {
   return (
-    <AlertDialogPrimitive.Cancel
-      className={cn(buttonVariants({ variant: "neutral" }), className)}
+    <DialogPrimitive.Close
+      className={cn(buttonVariants({ variant: "outline" }), className)}
       {...props}
     />
   )
 }
 
 export {
+  CloseButton,
   AlertDialog,
-  AlertDialogPortal,
-  AlertDialogOverlay,
-  AlertDialogTrigger,
   AlertDialogContent,
   AlertDialogHeader,
   AlertDialogFooter,

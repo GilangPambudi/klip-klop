@@ -16,24 +16,26 @@
 
 ---
 
-Paste a link, set a start and an end, and download just that part as a video or as audio. Forked from [yt-trimmer](https://github.com/maykbrito/yt-trimmer) by Mayk Brito and rebuilt into a hosted service with accounts, credits and share links.
+Paste a link, set a start and an end, and clip just that part as a video or as audio. Forked from [yt-trimmer](https://github.com/maykbrito/yt-trimmer) by Mayk Brito and rebuilt into a hosted service with accounts, credits and share links.
 
 ## Features
 
-- **Precise trimming**: set the exact start and end of a clip, or download the whole video.
-- **Preview before you download**: play the source and jump to your range in the built-in player.
+- **Precise trimming**: set the exact start and end of a clip, or take the whole video.
+- **Preview before you clip**: play the source and jump to your range in the built-in player.
 - **Video or audio**: MP4 at the resolution you pick, or MP3, M4A, OGG and OPUS.
 - **Smart filenames**: generated from the video title, clip length and resolution.
-- **Accounts**: cutting and previewing are open to everyone; downloading needs a Discord login. Google sign-in is built in and can be switched on.
-- **Credits**: every account starts with 3 downloads. Accounts can be made unlimited or banned.
-- **Private history**: each account sees and deletes only its own downloads.
-- **Temporary share links**: every download gets a link that works until the file expires.
+- **Accounts**: cutting and previewing are open to everyone; making a clip needs a Discord login. Google sign-in is built in and can be switched on.
+- **Credits**: every account starts with 3 clips. Accounts can be made unlimited or banned.
+- **Private history**: each account sees only its own clips. Expired ones stay listed.
+- **Clip again**: make exactly the same clip again for a credit, or open its settings in the editor first.
+- **Temporary share links**: every clip gets a link that works until the file expires.
+- **Announcements**: admins can message everyone or one user, with bonus credits if they like.
 - **Link previews**: a generated preview image for Discord, WhatsApp and other apps.
 
 ## How it works
 
 1. **Probe.** The server runs yt-dlp on the link to read the video's details and save a small preview, so you can pick a range in the built-in player.
-2. **Cut.** On download, yt-dlp fetches only the requested section (`--download-sections`) and ffmpeg converts it to the format you chose.
+2. **Clip.** On Clip, yt-dlp fetches only the requested section (`--download-sections`) and ffmpeg converts it to the format you chose.
 3. **Share.** The file is stored with an expiry time (`retention_hours` in the `config` table) and served through a share link that stops working when the file expires.
 4. **Account.** Sign-in, credits and download history live in MySQL or MariaDB through Drizzle ORM.
 
@@ -124,7 +126,14 @@ If `AUTH_SECRET` is left empty, sign-in is switched off completely: anyone who c
 
 #### Admin page (`/config`)
 
-Accounts with `admin` set to `1` get a Config entry in the avatar menu. It edits the site settings below and the proxy list. With sign-in off, the page is open on the local machine.
+Accounts with `admin` set to `1` get a Config entry in the avatar menu. With sign-in off, the page is open on the local machine. Its tabs:
+
+- **Settings**: maintenance, YouTube cookies, yt-dlp and the site settings below.
+- **Proxies**: the proxy list. Drag a row to change the order; it saves on drop.
+- **Users**: search, sort and filter accounts, set credits, unlimited, admin and ban, and open one account's clip history.
+- **Clips**: every clip by every account: who made it, the source link, the range, the format, and how often the file was downloaded (counted since 1.1.0, share links included).
+- **News**: announcements for everyone or one user. Each opens once as a dialog and stays behind the bell in the editor, until its end date or until you turn it off. Announcements are never deleted, so the list keeps a record of every bonus, and one that is off can be turned on again without paying the bonus twice. Bonus credits are added right away. An announcement to everyone with a bonus reaches the accounts that exist at that moment, except unlimited, banned and held ones.
+- **Blocked**: blocked IPs.
 
 Proxies are tried top to bottom for the platforms each one is set for. When one fails with a block or connection error, the next takes over; with none switched on, the server goes direct. Use HTTP proxies: ffmpeg cuts clips over HTTP only, so a SOCKS proxy works for full downloads alone. The Test button reports the exit IP and cuts two seconds of a YouTube video through the proxy.
 
@@ -164,7 +173,7 @@ A limited account also runs one download at a time, cannot download live streams
 
 The Settings tab on `/config` has a maintenance switch with an optional message. While it is on, visitors get a maintenance page and every load, download, preview and share link answers 503. Admin accounts keep using the site, and the page has an Admin log in button.
 
-The Blocked IPs tab blocks an IP for a number of hours (24 by default). A blocked IP gets 403 on the same routes. Admin accounts are never blocked. One IP can be shared by many people, so keep blocks short.
+The Blocked tab blocks an IP for a number of hours (24 by default). A blocked IP gets 403 on the same routes. Admin accounts are never blocked. One IP can be shared by many people, so keep blocks short.
 
 Loads, logins, sign-ups, downloads, failed downloads and rate-limit hits are logged with the visitor's IP in the `events` table for 30 days. The Users tab shows each account's last login IP.
 
@@ -185,7 +194,7 @@ Loads by signed-out and limited accounts stop after 3 minutes, and a load stops 
 
 An account is created the first time someone logs in.
 
-- `credits`: downloads left. Starts at 3 and never refills; edit the number to top an account up.
+- `credits`: clips left. Starts at 3 and never refills; edit the number to top an account up.
 - `credits_held`: set on a Discord account younger than `min_account_age_days` (90 by default, `0` turns it off, read from the account ID). It starts with 0 credits, and its starting credits are added on the first login after it is old enough. Editing its credits on `/config` clears the hold.
 - `unlimited`: set to `1` to stop charging the account.
 - `banned`: set to `1` to block its downloads.
@@ -195,10 +204,12 @@ An account is created the first time someone logs in.
 
 Run `npm run db:migrate` again whenever the `drizzle/` folder has new files.
 
+The version lives in `package.json` and shows at the bottom of the page. Raise it there with every release.
+
 ## Development
 
 ```bash
-npm test          # filename, config and (with DATABASE_URL set) account tests
+npm test          # filename, config and (with DATABASE_URL set) account and announcement tests
 npx tsc --noEmit  # typecheck
 npm run lint      # eslint
 ```

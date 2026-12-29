@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { ModeToggle } from "@/components/mode-toggle";
 import { PlatformPicker } from "@/components/video-editor/PlatformPicker";
 import { PLATFORMS, platformLabel, type PlatformId } from "@/lib/platforms";
+import { Announcements } from "@/components/video-editor/Announcements";
+import type { UserAnnouncement } from "@/lib/db/announcements";
 import type { PlatformChoice } from "@/components/video-editor/useVideoEditor";
 
 interface HeaderProps {
@@ -24,15 +26,13 @@ interface HeaderProps {
     /** Live credit balance; null when the account is never charged. */
     credits: number | null;
     onLogin: () => void;
+    announcements: UserAnnouncement[];
 }
 
 const supportedNames = PLATFORMS.map((p) => p.label).join(", ");
 
-export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoice, detectedPlatform, linkUnsupported, onInputFocus, authEnabled, user, credits, onLogin }: HeaderProps) {
-    const placeholder =
-        platformChoice === "auto"
-            ? `Paste a ${supportedNames.replace(/, ([^,]*)$/, ", or $1")} link`
-            : `Paste a ${platformLabel(platformChoice)} link`;
+export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoice, detectedPlatform, linkUnsupported, onInputFocus, authEnabled, user, credits, onLogin, announcements }: HeaderProps) {
+    const placeholder = platformChoice === "auto" ? "Paste a video link" : `Paste a ${platformLabel(platformChoice)} link`;
 
     return (
         <Card className="flex-none p-1">
@@ -40,8 +40,7 @@ export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoic
             <CardContent className="p-3 lg:p-5 flex flex-wrap items-center gap-3 lg:flex-nowrap">
                 <div className="flex items-center gap-2 flex-1 lg:flex-none">
                     <Logo />
-                    <h3 className="font-bold text-base lg:text-lg">Klip-Klop</h3>
-                </div>
+                    <h3 className="font-bold text-base lg:text-lg">Klip-Klop</h3>                </div>
 
                 <div className="order-last flex w-full min-w-0 flex-wrap items-center gap-2 lg:order-none lg:w-auto lg:flex-1">
                     <div className="relative min-w-0 flex-1">
@@ -56,7 +55,7 @@ export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoic
                         />
                     </div>
                     {linkUnsupported && (
-                        <p role="alert" className="w-full text-xs text-muted-foreground">
+                        <p role="alert" className="w-full text-xs text-muted-foreground animate-in fade-in-0 slide-in-from-top-1">
                             This site is not supported yet. Supported: {supportedNames}.
                         </p>
                     )}
@@ -67,9 +66,12 @@ export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoic
                     {/* With accounts on, the theme picker lives in the profile dialog. The local launcher has no profile, so it keeps the button. */}
                     {!authEnabled && <ModeToggle />}
                     {authEnabled && (user ? (
-                        <UserMenu user={user} credits={credits} />
+                        <>
+                            <Announcements key={user.id} items={announcements} />
+                            <UserMenu user={user} credits={credits} />
+                        </>
                     ) : (
-                        <Button variant="neutral" size="icon" title="Log in" aria-label="Log in" onClick={onLogin}>
+                        <Button variant="outline" size="icon" title="Log in" aria-label="Log in" onClick={onLogin}>
                             <LogIn className="h-5 w-5" />
                         </Button>
                     ))}

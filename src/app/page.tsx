@@ -2,6 +2,7 @@ import VideoEditor from "@/components/VideoEditor";
 import { MaintenancePage } from "@/components/MaintenancePage";
 import { auth, authEnabled, currentAccount, providerIds } from "@/auth";
 import { unlocksAt } from "@/lib/account-age";
+import { announcementsFor } from "@/lib/db/announcements";
 import { getConfig } from "@/lib/db/config";
 import { DEFAULT_MAINTENANCE_MESSAGE } from "@/lib/gate";
 
@@ -36,15 +37,22 @@ export default async function Home() {
             : null,
         }
       : null;
+  const announcements = account
+    ? await announcementsFor(account.id).catch((error) => {
+        console.error("Could not read announcements:", error);
+        return [];
+      })
+    : [];
 
   return (
-    <main className="min-h-screen bg-background flex items-start justify-center px-3 pt-3 pb-20 lg:px-4 lg:h-screen lg:items-center lg:py-10">
+    <main className="animate-in fade-in-0 duration-300 min-h-screen bg-background flex items-start justify-center px-3 pt-3 pb-20 lg:px-4 lg:h-screen lg:items-center lg:py-10">
       <div className="w-full md:max-w-[90%] sm:max-w-full lg:h-full lg:max-h-[90vh]">
         <VideoEditor
           user={user}
           providers={providerIds}
           defaultHeight={config.defaultHeight}
           previewRetries={config.previewRetries}
+          announcements={announcements}
         />
       </div>
     </main>

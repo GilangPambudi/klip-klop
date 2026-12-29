@@ -115,6 +115,7 @@ On Windows, `launcher.bat` does steps 2, 5 and 6 for you. The database and `.env
 | `AUTH_SECRET` | Secret that signs the login session. Generate one with `openssl rand -base64 33`. |
 | `AUTH_URL` | Public address of the app, e.g. `https://klip.example.com`, or `http://localhost:4200` in development. |
 | `AUTH_DISCORD_ID`, `AUTH_DISCORD_SECRET` | Discord OAuth2 application. Redirect URL: `<AUTH_URL>/api/auth/callback/discord`. |
+| `DISCORD_BOT_TOKEN` | Bot token of the same Discord application. Optional: refreshes profile pictures every hour; without it they only update at login. The bot does not need to join any server. |
 | `AUTH_GOOGLE_ENABLED` | `true` to offer Google sign-in as well. Off by default. |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google OAuth client. Redirect URL: `<AUTH_URL>/api/auth/callback/google`. |
 | `YT_DLP_COOKIES` | Path to a Netscape cookie file for YouTube, for a server that gets "Sign in to confirm you're not a bot". Optional. Admins can replace the file from `/config` (Settings → YouTube cookies). |

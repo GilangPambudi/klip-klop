@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { User } from "lucide-react";
+import { AvatarImage } from "@/components/AvatarImage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -102,12 +102,7 @@ export function UsersTab({ initialUsers, selfId, onCount, onFail }: UsersTabProp
                 return (
                     <div key={user.id} className="flex gap-3 rounded-base border-2 border-border bg-secondary-background p-3">
                         <div className="flex size-9 flex-none items-center justify-center overflow-hidden rounded-full border-2 border-border bg-background">
-                            {user.image ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img src={user.image} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
-                            ) : (
-                                <User className="size-1/2" aria-hidden="true" />
-                            )}
+                            <AvatarImage src={user.image} />
                         </div>
                         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                             <div className="flex flex-wrap items-baseline gap-x-2">

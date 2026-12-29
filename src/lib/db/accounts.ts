@@ -1,8 +1,8 @@
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, sql } from "drizzle-orm";
 import { unlocksAt } from "../account-age.ts";
 import { getConfig } from "./config.ts";
 import { db } from "./index.ts";
-import { users } from "./schema.ts";
+import { downloads, users } from "./schema.ts";
 
 interface Profile {
   id: string;
@@ -147,6 +147,14 @@ export interface UserChanges {
 
 export async function listUsers() {
   return db().select(listColumns).from(users).orderBy(desc(users.lastLoginAt));
+}
+
+export async function downloadCounts(): Promise<Record<string, number>> {
+  const rows = await db()
+    .select({ userId: downloads.userId, total: count() })
+    .from(downloads)
+    .groupBy(downloads.userId);
+  return Object.fromEntries(rows.map((r) => [r.userId, r.total]));
 }
 
 export async function discordImages() {

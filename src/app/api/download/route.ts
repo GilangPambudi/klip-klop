@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     if (denied) return denied;
     if (!account) {
       return NextResponse.json(
-        { error: "Log in to download" },
+        { error: "Log in to make clips" },
         { status: 401 },
       );
     }
@@ -111,7 +111,7 @@ export async function POST(req: NextRequest) {
       const releaseAccount = claimAccount(owner);
       if (!releaseAccount) {
         return NextResponse.json(
-          { error: "You already have a download running. Wait for it to finish." },
+          { error: "You already have a clip running. Wait for it to finish." },
           { status: 429 },
         );
       }
@@ -130,7 +130,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const parsedHeight = Number(height);
+    const audio = isAudioFormat(format) ? format : undefined;
+    const maxHeight = Number.isInteger(height) && height > 0 && height <= 10_000 ? height : undefined;
     let file: string;
     let token: string;
     try {
@@ -140,10 +141,8 @@ export async function POST(req: NextRequest) {
         to: end,
         owner,
         filename: typeof filename === "string" ? filename : "",
-        height: Number.isFinite(parsedHeight) && parsedHeight > 0
-          ? parsedHeight
-          : undefined,
-        audio: isAudioFormat(format) ? format : undefined,
+        height: maxHeight,
+        audio,
         ...(limited && {
           matchFilter:
             endSec === 0 ? `!is_live & duration <= ${startSec + maxClip}` : "!is_live",
@@ -161,6 +160,7 @@ export async function POST(req: NextRequest) {
         start: start.slice(0, 8),
         end: end.slice(0, 8),
         format: format ?? "mp4",
+        height: audio ? null : (maxHeight ?? null),
       });
     } catch (error) {
       // Only a download that actually produced a file costs a credit.

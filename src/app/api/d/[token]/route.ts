@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
-import { resolveLink, sweepExpired } from "@/lib/links";
+import { countFileDownload, resolveLink, sweepExpired } from "@/lib/links";
 import { contentTypeFor } from "@/lib/formats";
 import { gate } from "@/lib/gate";
 
@@ -19,6 +19,10 @@ export async function GET(
 
   if (!entry) {
     return new NextResponse("Link not found or expired", { status: 404 });
+  }
+
+  if (req.method === "GET") {
+    await countFileDownload(token).catch((error) => console.error("Could not count a file download:", error));
   }
 
   const stat = fs.statSync(entry.filePath);

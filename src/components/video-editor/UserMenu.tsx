@@ -12,6 +12,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { AvatarImage } from "@/components/AvatarImage";
 import { buttonVariants } from "@/components/ui/button";
 import {
     DropdownMenu,
@@ -54,13 +55,7 @@ function creditsLabel(credits: number | null) {
 function Avatar({ user, className }: { user: SessionUser; className?: string }) {
     return (
         <span className={cn("flex items-center justify-center overflow-hidden rounded-base border-2 border-border bg-secondary-background", className)}>
-            {user.image ? (
-                // Tiny remote avatar: not worth routing through the image optimizer.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={user.image} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
-            ) : (
-                <User className="size-1/2" aria-hidden="true" />
-            )}
+            <AvatarImage src={user.image} />
         </span>
     );
 }

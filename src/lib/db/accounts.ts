@@ -54,6 +54,7 @@ export async function touchUser({ id, provider, name, image, unlimited }: Profil
 }
 
 export interface Account {
+  image: string | null;
   /** Credits left, or null when the account is never charged. */
   credits: number | null;
   banned: boolean;
@@ -76,6 +77,7 @@ async function isHeld(id: string) {
 export async function getAccount(id: string): Promise<Account | null> {
   const [user] = await db()
     .select({
+      image: users.image,
       credits: users.credits,
       unlimited: users.unlimited,
       banned: users.banned,
@@ -97,6 +99,7 @@ export async function getAccount(id: string): Promise<Account | null> {
   }
 
   return {
+    image: user.image,
     credits: user.unlimited ? null : credits,
     banned: user.banned,
     admin: user.admin,
@@ -144,6 +147,17 @@ export interface UserChanges {
 
 export async function listUsers() {
   return db().select(listColumns).from(users).orderBy(desc(users.lastLoginAt));
+}
+
+export async function discordImages() {
+  return db()
+    .select({ id: users.id, image: users.image })
+    .from(users)
+    .where(eq(users.provider, "discord"));
+}
+
+export async function updateImage(id: string, image: string) {
+  await db().update(users).set({ image }).where(eq(users.id, id));
 }
 
 export async function heldUserIds(): Promise<Set<string>> {

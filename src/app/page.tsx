@@ -23,7 +23,8 @@ export default async function Home() {
     session?.user && account
       ? {
           name: session.user.name ?? "",
-          image: session.user.image ?? null,
+          // From the database: the session only knows the picture from its own sign-in.
+          image: account.image,
           // "<provider>:<account id>" (see auth.ts).
           id: account.id,
           provider: account.id.split(":")[0],

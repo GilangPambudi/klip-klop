@@ -1,9 +1,13 @@
-import { heldUserIds, listUsers } from "@/lib/db/accounts";
+import { downloadCounts, heldUserIds, listUsers } from "@/lib/db/accounts";
 import { lastLoginIps } from "@/lib/db/events";
 
 export async function usersForAdmin() {
   const users = await listUsers();
-  const [ips, held] = await Promise.all([lastLoginIps(users.map((u) => u.id)), heldUserIds()]);
+  const [ips, held, counts] = await Promise.all([
+    lastLoginIps(users.map((u) => u.id)),
+    heldUserIds(),
+    downloadCounts(),
+  ]);
   return users.map((u) => ({
     id: u.id,
     provider: u.provider,
@@ -14,6 +18,7 @@ export async function usersForAdmin() {
     banned: u.banned,
     admin: u.admin,
     held: held.has(u.id),
+    downloads: counts[u.id] ?? 0,
     lastLoginAt: u.lastLoginAt.toISOString(),
     lastIp: ips[u.id] ?? null,
   }));

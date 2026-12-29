@@ -30,6 +30,23 @@ export function displayName(owner: string, file: string) {
   return ownsFile(owner, file) ? file.slice(ownerPrefix(owner).length + 1) : file;
 }
 
+export function heightFromName(file: string) {
+  const match = file.match(/-(\d{3,4})p(?: \(\d+\))?\.mp4$/);
+  return match ? Number(match[1]) : null;
+}
+
+export function reusableName(name: string) {
+  return name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "");
+}
+
+export function clipTitle(name: string) {
+  const title = reusableName(name)
+    .replace(/-(?:full|\d+s)-(?:audio|best|\d+p)$/, "")
+    .replaceAll("_", " ")
+    .trim();
+  return title || name;
+}
+
 /**
  * Extension-less name for a new download: "<owner>-<name>", or "<owner>-<name> (2)",
  * "(3)"… when that one is taken. `taken` is the current content of the download folder.

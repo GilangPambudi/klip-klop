@@ -1,12 +1,14 @@
 "use client";
 
 import React from "react";
+import { Version } from "@/components/Version";
 import { Header } from "@/components/video-editor/Header";
 import { Content } from "@/components/video-editor/Content";
 import { Controls } from "@/components/video-editor/Controls";
 import { LoginDialog } from "@/components/video-editor/LoginDialog";
 import { ErrorDialog } from "@/components/video-editor/ErrorDialog";
 import type { SessionUser } from "@/components/video-editor/UserMenu";
+import type { UserAnnouncement } from "@/lib/db/announcements";
 import { useVideoEditor } from "@/components/video-editor/useVideoEditor";
 
 interface VideoEditorProps {
@@ -16,9 +18,10 @@ interface VideoEditorProps {
     /** Site setting: preselect the best resolution at or below this. null = the highest available. */
     defaultHeight: number | null;
     previewRetries: number;
+    announcements: UserAnnouncement[];
 }
 
-export default function VideoEditor({ user, providers, defaultHeight, previewRetries }: VideoEditorProps) {
+export default function VideoEditor({ user, providers, defaultHeight, previewRetries, announcements }: VideoEditorProps) {
     const authEnabled = providers.length > 0;
     const { state, setters, actions, contentRef } = useVideoEditor(authEnabled && !user, user?.credits ?? null, defaultHeight);
 
@@ -34,6 +37,7 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
             <Header
                 authEnabled={authEnabled}
                 user={user}
+                announcements={announcements}
                 credits={state.credits}
                 onLogin={() => setters.setLoginOpen(true)}
                 videoUrl={state.videoUrl}
@@ -74,7 +78,7 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                         setFormat={setters.setFormat}
                         isProbing={state.isProbing}
                         downloadUrl={state.downloadUrl}
-                        recentLinks={state.recentLinks}
+                        history={state.history}
                         isLocalhost={state.isLocalhost}
                         isDownloading={state.isDownloading}
                         credits={state.credits}
@@ -85,12 +89,16 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                         onPreview={actions.handlePreview}
                         onPreviewFile={actions.handlePreviewFile}
                         onDeleteFile={actions.handleDeleteFile}
+                        onClipAgain={actions.handleClipAgain}
+                        onOpenInEditor={actions.handleOpenInEditor}
+                        onHistoryPage={actions.loadHistory}
                         onDownload={actions.handleDownload}
                         onOpenFolder={actions.handleOpenFolder}
                         onInputFocus={actions.handleInputFocus}
                     />
                 </div>
             </div>
+            <Version />
         </div>
     );
 }

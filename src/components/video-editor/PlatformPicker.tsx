@@ -58,7 +58,7 @@ export function PlatformPicker({ choice, onChoice, detected }: PlatformPickerPro
     return (
         <DropdownMenu>
             <DropdownMenuTrigger
-                className={buttonVariants({ variant: "neutral", size: "icon" })}
+                className={buttonVariants({ variant: "outline", size: "icon" })}
                 aria-label={title}
                 title={title}
             >

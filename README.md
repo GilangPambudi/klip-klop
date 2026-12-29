@@ -128,6 +128,8 @@ Accounts with `admin` set to `1` get a Config entry in the avatar menu. It edits
 
 Proxies are tried top to bottom for the platforms each one is set for. When one fails with a block or connection error, the next takes over; with none switched on, the server goes direct. Use HTTP proxies: ffmpeg cuts clips over HTTP only, so a SOCKS proxy works for full downloads alone. The Test button reports the exit IP and cuts two seconds of a YouTube video through the proxy.
 
+The yt-dlp section in the Settings tab shows the installed and newest stable versions, updates to stable or nightly, and rolls back to the version before the last update. Its test loads a link with the same cookies and proxies as the editor and shows the real error with a hint on what to try. Updating and rolling back work on a Linux server only, and need passwordless `sudo` when the app cannot write to the folder yt-dlp is in. Other apps that use the same yt-dlp get the new version too.
+
 #### Site settings (`config` table)
 
 Editable on `/config` or by hand. These take effect without a restart:

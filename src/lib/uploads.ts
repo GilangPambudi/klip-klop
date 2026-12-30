@@ -6,7 +6,7 @@ import { pipeline } from "stream/promises";
 import { DOWNLOAD_DIR } from "./downloader";
 import { uniqueBase } from "./filenames";
 import type { AudioFormat } from "./formats";
-import { cutMedia, probeMedia } from "./media";
+import { cutMedia, makeWebMp4, probeMedia } from "./media";
 import type { RunOptions } from "./runtime";
 import { cleanTitle, uploadSource } from "./share-rules";
 import type { UploadInfo } from "./share-types";
@@ -155,7 +155,10 @@ export async function clipUpload({ source, owner, filename, startSec, endSec, he
   const file = `${base}.${audio ?? "mp4"}`;
   const target = path.join(DOWNLOAD_DIR, file);
   try {
-    await cutMedia({ source, target, startSec, endSec, height, audio, run });
+    const info = await probeMedia(source, run);
+    const wholeVideo = info && !audio && startSec === 0 && endSec === 0 && (!height || height >= info.height);
+    if (wholeVideo) await makeWebMp4(source, target, info, run);
+    else await cutMedia({ source, target, startSec, endSec, height, audio, run });
   } catch (error) {
     fs.rmSync(target, { force: true });
     throw error;

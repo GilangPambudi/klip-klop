@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Ban, Coins, History, Infinity as InfinityIcon, MoreHorizontal, ShieldCheck, ShieldOff } from "lucide-react";
+import { Ban, Coins, History, Infinity as InfinityIcon, MoreHorizontal, Share2, ShieldCheck, ShieldOff } from "lucide-react";
 import { toast } from "sonner";
 import { AvatarImage } from "@/components/AvatarImage";
 import {
@@ -42,13 +42,14 @@ export interface UserRow {
     unlimited: boolean;
     banned: boolean;
     admin: boolean;
+    canShare: boolean;
     held: boolean;
     downloads: number;
     lastLoginAt: string;
     lastIp: string | null;
 }
 
-type Flag = "unlimited" | "banned" | "admin";
+type Flag = "unlimited" | "banned" | "admin" | "canShare";
 
 const FILTERS: { id: string; label: string; match: (user: UserRow) => boolean }[] = [
     { id: "all", label: "All users", match: () => true },
@@ -70,6 +71,10 @@ const CONFIRM: Record<Flag, Record<"on" | "off", { title: string; text: string; 
     unlimited: {
         on: { title: "Give unlimited clips?", text: "Clips stop using credits, and the limits on length, size and time no longer apply.", action: "Make unlimited" },
         off: { title: "Remove unlimited?", text: "Clips use credits again, starting from the balance the account already has.", action: "Remove unlimited" },
+    },
+    canShare: {
+        on: { title: "Let {name} share clips?", text: "Shared clips are stored on your phone and get a public link.", action: "Turn on sharing" },
+        off: { title: "Stop {name} from sharing?", text: "Clips they already shared keep working until they expire.", action: "Turn off sharing" },
     },
 };
 
@@ -186,6 +191,16 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
                 </div>
             ),
         },
+        {
+            id: "share",
+            header: "Share",
+            accessorFn: (u) => (u.canShare ? 1 : 0),
+            sortFn: "basic",
+            sortDescFirst: true,
+            cell: ({ row: { original: user } }) => (
+                <Badge variant={user.canShare ? "default" : "outline"} className="min-w-12">{user.canShare ? "On" : "Off"}</Badge>
+            ),
+        },
         { id: "downloads", header: "Clips", accessorFn: (u) => u.downloads, sortFn: "basic", sortDescFirst: true },
         {
             id: "lastLoginAt",
@@ -227,6 +242,9 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
                                 <DropdownMenuItem onSelect={() => openDetails(user, true)}><History /> Clip history</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={ask("unlimited")}>
                                     <InfinityIcon /> {user.unlimited ? "Remove unlimited" : "Make unlimited"}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={ask("canShare")}>
+                                    <Share2 /> {user.canShare ? "Turn off sharing" : "Turn on sharing"}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem disabled={self} onSelect={ask("admin")}>
                                     {user.admin ? <ShieldOff /> : <ShieldCheck />} {user.admin ? "Remove admin" : "Make admin"}
@@ -286,6 +304,7 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
                                 : []),
                             ["Credits", opened.unlimited ? "Unlimited" : opened.held ? `${opened.credits}, held because the Discord account is too new` : opened.credits],
                             ["Clips", opened.downloads],
+                            ["Sharing", opened.canShare ? "On" : "Off"],
                         ],
                         [
                             ["User ID", opened.id],
@@ -346,9 +365,9 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
             <AlertDialog open={!!confirming} onOpenChange={(open) => !open && setConfirming(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>{question?.title}</AlertDialogTitle>
+                        <AlertDialogTitle className="wrap-anywhere">{question?.title.replace("{name}", () => confirming?.user.name || confirming?.user.id || "")}</AlertDialogTitle>
                         <AlertDialogDescription className="wrap-anywhere">
-                            {confirming?.user.name || confirming?.user.id}. {question?.text}
+                            {confirming?.flag !== "canShare" && `${confirming?.user.name || confirming?.user.id}. `}{question?.text}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

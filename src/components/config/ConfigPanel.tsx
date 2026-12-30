@@ -23,6 +23,7 @@ import { BlockedTab, type BlockedRow } from "@/components/config/BlockedTab";
 import { ClipsTab } from "@/components/config/ClipsTab";
 import { ProxiesTab, type ProxyRow } from "@/components/config/ProxiesTab";
 import { Facts, fieldLabel, Section } from "@/components/config/Section";
+import { StorageSection } from "@/components/config/StorageSection";
 import { formatDate, send } from "@/components/config/send";
 import { UsersTab, type UserRow } from "@/components/config/UsersTab";
 import { YtdlpSection } from "@/components/config/YtdlpSection";
@@ -301,7 +302,9 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
                             </div>
                         </Section>
 
-                        {NUMBER_GROUPS.map((group) => (
+                        <StorageSection settings={settings} set={set} />
+
+                        {NUMBER_GROUPS.filter((group) => group.id !== "storage").map((group) => (
                             <Section key={group.id} title={group.title} hint={group.hint}>
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     {NUMBER_FIELDS.filter((field) => field.group === group.id).map((field) => (
@@ -315,7 +318,7 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
                         ))}
 
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
-                            <span className="text-sm text-muted-foreground">Saves General, Instagram, Preview, Traffic and Accounts.</span>
+                            <span className="text-sm text-muted-foreground">Saves General, Instagram, Storage, Preview, Traffic and Accounts.</span>
                             <Button className="max-sm:w-full" onClick={() => void saveSettings()} disabled={saving}>
                                 {saving ? "Saving..." : "Save settings"}
                             </Button>

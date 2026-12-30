@@ -11,6 +11,7 @@ export const NUMBER_GROUPS = [
   { id: "preview", title: "Preview", hint: "Loading a video into the editor." },
   { id: "traffic", title: "Traffic & server", hint: "Rate limits and how much the server takes on at once." },
   { id: "accounts", title: "Accounts & limits", hint: "Credits and caps for limited accounts. Unlimited and admin accounts skip every limit except free disk." },
+  { id: "storage", title: "Storage", hint: "Where shared clips are kept: a phone or other device running Protol, reached over your tailnet." },
 ] as const;
 
 export type NumberGroup = (typeof NUMBER_GROUPS)[number]["id"];
@@ -31,6 +32,7 @@ export const NUMBER_FIELDS = [
   { name: "max_clip_minutes", label: "Longest clip a limited account can make (minutes)", min: 1, fallback: 10, group: "accounts" },
   { name: "download_timeout_minutes", label: "Time limit for making a clip, limited accounts (minutes)", min: 1, fallback: 10, group: "accounts" },
   { name: "download_max_mb", label: "Largest whole-video file for limited accounts (MB)", min: 1, fallback: 500, group: "accounts" },
+  { name: "upload_max_mb", label: "Upload limit (MB)", min: 1, max: 10_000, fallback: 500, group: "storage" },
 ] as const satisfies readonly NumberField[];
 
 export type NumberSettingName = (typeof NUMBER_FIELDS)[number]["name"];

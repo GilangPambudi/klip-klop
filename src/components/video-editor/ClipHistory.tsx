@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Download, History, MoreHorizontal, Pencil, Play, Scissors, Trash2 } from "lucide-react";
+import { Copy, Download, History, MoreHorizontal, Pencil, Play, Scissors, Share2, Trash2 } from "lucide-react";
+import type { ShareTarget } from "@/components/video-editor/share-client";
+import type { SharingOptions } from "@/lib/share-types";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -23,6 +25,7 @@ import {
 import { Pager } from "@/components/ui/pager";
 import { clipFormat, clipRange } from "@/lib/clip-text";
 import { clipTitle } from "@/lib/filenames";
+import { cleanTitle } from "@/lib/share-rules";
 import type { DownloadHistory, HistoryRow } from "@/lib/links";
 
 interface ClipHistoryProps {
@@ -36,6 +39,8 @@ interface ClipHistoryProps {
     onDelete: (row: HistoryRow) => void;
     onClipAgain: (row: HistoryRow) => void;
     onOpenInEditor: (row: HistoryRow) => void;
+    sharing: SharingOptions | null;
+    onShare: (target: ShareTarget) => void;
 }
 
 function formatSize(bytes: number) {
@@ -64,6 +69,8 @@ export function ClipHistory({
     onDelete,
     onClipAgain,
     onOpenInEditor,
+    sharing,
+    onShare,
 }: ClipHistoryProps) {
     const [again, setAgain] = useState<HistoryRow | null>(null);
     const [deleting, setDeleting] = useState<HistoryRow | null>(null);
@@ -81,7 +88,9 @@ export function ClipHistory({
     return (
         <>
             <div data-tab-content key={history.page} className="divide-y-2 divide-border">
-                {history.rows.map((row) => (
+                {history.rows.map((row) => {
+                    const moved = sharing && !row.available ? row.share : null;
+                    return (
                     <div key={row.token} className="py-4 text-sm first:pt-0">
                         <p title={row.name} className="line-clamp-2 font-heading wrap-anywhere">{clipTitle(row.name)}</p>
                         <div className="mt-1 flex flex-wrap gap-x-5 text-muted-foreground">
@@ -93,7 +102,9 @@ export function ClipHistory({
                             <span className="min-w-0 flex-1 text-muted-foreground">
                                 {row.available
                                     ? `${formatRemaining(row.expiresAt)} left`
-                                    : new Date(row.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                                    : moved
+                                      ? "Shared"
+                                      : new Date(row.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                             </span>
                             {row.available ? (
                                 <>
@@ -109,20 +120,54 @@ export function ClipHistory({
                                         <DropdownMenuContent align="end">
                                             <DropdownMenuItem onSelect={() => onPreview(row.file)}><Play /> Preview</DropdownMenuItem>
                                             <DropdownMenuItem onSelect={() => onCopy(`/api/d/${row.token}`)}><Copy /> Copy link</DropdownMenuItem>
-                                            <DropdownMenuItem onSelect={() => setAgain(row)}><Scissors /> Clip again</DropdownMenuItem>
+                                            {sharing && row.format === "mp4" && !row.share && (
+                                                <DropdownMenuItem
+                                                    disabled={!sharing.configured}
+                                                    onSelect={() => onShare({
+                                                        token: row.token,
+                                                        file: row.file,
+                                                        title: cleanTitle(clipTitle(row.name)),
+                                                        start: row.start,
+                                                        end: row.end,
+                                                        height: row.height,
+                                                    })}
+                                                >
+                                                    <Share2 /> Share
+                                                </DropdownMenuItem>
+                                            )}
+                                            {!row.upload && <DropdownMenuItem onSelect={() => setAgain(row)}><Scissors /> Clip again</DropdownMenuItem>}
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(row)}><Trash2 /> Delete</DropdownMenuItem>
                                         </DropdownMenuContent>
                                     </DropdownMenu>
                                 </>
-                            ) : (
+                            ) : moved?.status === "ready" ? (
+                                <>
+                                    <Button variant="outline" size="sm" onClick={() => onCopy(moved.path)}>
+                                        <Copy /> Copy link
+                                    </Button>
+                                    {!row.upload && (
+                                        <DropdownMenu modal={false}>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button variant="outline" size="icon" className="size-9 flex-none" aria-label={`More actions for ${row.name}`}>
+                                                    <MoreHorizontal />
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end">
+                                                <DropdownMenuItem onSelect={() => setAgain(row)}><Scissors /> Clip again</DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    )}
+                                </>
+                            ) : !row.upload && (
                                 <Button variant="outline" size="sm" onClick={() => setAgain(row)}>
                                     <Scissors /> Clip again
                                 </Button>
                             )}
                         </div>
                     </div>
-                ))}
+                    );
+                })}
                 {history.pages > 1 && (
                     <div className="pt-4">
                         <Pager page={history.page} pages={history.pages} total={history.total} onPage={onPage} />
@@ -170,7 +215,7 @@ export function ClipHistory({
                     <AlertDialogHeader>
                         <AlertDialogTitle>Delete this file?</AlertDialogTitle>
                         <AlertDialogDescription className="wrap-anywhere">
-                            {deleting?.name} will be removed from the server and its share link will stop working. It stays in your history as expired.
+                            {deleting?.name} will be removed from the server and its download link will stop working. It stays in your history as expired.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

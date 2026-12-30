@@ -3,12 +3,16 @@ import { db } from "./index";
 import { config } from "./schema";
 import { THEME_IDS } from "./config";
 import { NUMBER_FIELDS, numberField, type NumberSettingName } from "../setting-fields";
+import { keepMs } from "../share-rules";
 
 const TEXT_SETTING_NAMES = [
   "default_height",
   "default_theme",
   "retention_hours",
   "instagram_sessionid",
+  "storage_url",
+  "storage_token",
+  "share_default_lifetime",
 ] as const;
 
 export type SettingName = (typeof TEXT_SETTING_NAMES)[number] | NumberSettingName;
@@ -47,6 +51,13 @@ export function validateSetting(name: SettingName, raw: string): string | null {
     }
     case "instagram_sessionid":
       return value === "" || /^[\w%:.-]+$/.test(value) ? value : null;
+    case "storage_url":
+      return value === "" || /^https?:\/\/[A-Za-z0-9.[\]:-]+\/?$/.test(value) ? value.replace(/\/$/, "") : null;
+    case "storage_token":
+      return value === "" || /^[\w-]{8,200}$/.test(value) ? value : null;
+    case "share_default_lifetime":
+      if (value === "") return "7d";
+      return keepMs(value) === undefined ? null : value;
   }
 }
 
@@ -66,7 +77,7 @@ export async function readSettings(): Promise<Settings> {
 
 export async function writeSettings(values: Partial<Settings>) {
   for (const [name, value] of Object.entries(values)) {
-    if (name === "instagram_sessionid" && value === "") {
+    if (["instagram_sessionid", "storage_url", "storage_token"].includes(name) && value === "") {
       await db().delete(config).where(inArray(config.name, [name]));
       continue;
     }

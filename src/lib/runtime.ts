@@ -33,11 +33,12 @@ export function describeToolError(error: unknown, fallback: string) {
   return line.replace(/^\[[^\]]+\]\s*[^:\s]+:\s*/, "").split(/(?<=\.)\s/)[0];
 }
 
-export type ToolName = "yt-dlp" | "ffmpeg" | "gallery-dl";
+export type ToolName = "yt-dlp" | "ffmpeg" | "ffprobe" | "gallery-dl";
 
 const INSTALL_HINTS: Record<ToolName, string> = {
   "yt-dlp": "Install it and make sure `yt-dlp` is available on PATH.",
   ffmpeg: "Install it and make sure `ffmpeg` is available on PATH.",
+  ffprobe: "It comes with ffmpeg; make sure `ffprobe` is available on PATH.",
   "gallery-dl": "Install it and make sure `gallery-dl` is available on PATH.",
 };
 

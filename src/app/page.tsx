@@ -5,6 +5,8 @@ import { unlocksAt } from "@/lib/account-age";
 import { announcementsFor } from "@/lib/db/announcements";
 import { getConfig } from "@/lib/db/config";
 import { DEFAULT_MAINTENANCE_MESSAGE } from "@/lib/gate";
+import type { SharingOptions } from "@/lib/share-types";
+import { storageTarget } from "@/lib/storage";
 
 export default async function Home() {
   const session = authEnabled ? await auth() : null;
@@ -37,6 +39,15 @@ export default async function Home() {
             : null,
         }
       : null;
+  const sharer = authEnabled ? account : await currentAccount().catch(() => null);
+  const sharing: SharingOptions | null =
+    sharer?.canShare && !sharer.banned
+      ? {
+          configured: (await storageTarget()) !== null,
+          defaultKeep: config.shareDefaultKeep,
+          uploadMaxMb: config.uploadMaxMb,
+        }
+      : null;
   const announcements = account
     ? await announcementsFor(account.id).catch((error) => {
         console.error("Could not read announcements:", error);
@@ -53,6 +64,7 @@ export default async function Home() {
           defaultHeight={config.defaultHeight}
           previewRetries={config.previewRetries}
           announcements={announcements}
+          sharing={sharing}
         />
       </div>
     </main>

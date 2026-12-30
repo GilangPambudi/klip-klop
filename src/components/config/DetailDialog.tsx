@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, isValidElement, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { MoreHorizontal } from "lucide-react";
 import {
     AlertDialog,
     AlertDialogContent,
@@ -8,28 +9,50 @@ import {
     AlertDialogTitle,
     CloseButton,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+
+const CloseThen = createContext<(next: () => void) => void>((next) => next());
+
+export function CloseFirstButton({ then, ...props }: Omit<ComponentProps<typeof Button>, "onClick"> & { then: () => void }) {
+    const closeThen = useContext(CloseThen);
+    return <Button {...props} onClick={() => closeThen(then)} />;
+}
+
+export function CloseFirstItem({ then, ...props }: Omit<ComponentProps<typeof DropdownMenuItem>, "onSelect"> & { then: () => void }) {
+    const closeThen = useContext(CloseThen);
+    return <DropdownMenuItem {...props} onSelect={() => closeThen(then)} />;
+}
 
 interface DetailDialogProps {
     title: string;
     description: string;
     groups: [label: string, value: ReactNode][][];
     onClose: () => void;
+    menu?: ReactNode;
     children?: ReactNode;
     side?: ReactNode;
     sideOpen?: boolean;
     onSideClose?: () => void;
 }
 
-export function DetailDialog({ title, description, groups, onClose, children, side, sideOpen = false, onSideClose }: DetailDialogProps) {
+export function DetailDialog({ title, description, groups, onClose, menu, children, side, sideOpen = false, onSideClose }: DetailDialogProps) {
     const [open, setOpen] = useState(true);
     const [sideSeen, setSideSeen] = useState(sideOpen);
     if (sideOpen && !sideSeen) setSideSeen(true);
     const footer = useRef<HTMLDivElement>(null);
+    const afterClose = useRef<() => void>(null);
     const shownGroups = groups.filter((rows) => rows.length > 0);
+    const mainAction = () => footer.current?.lastElementChild as HTMLElement | null | undefined;
+    const closeThen = (next: () => void) => {
+        afterClose.current = next;
+        setOpen(false);
+    };
 
     useEffect(() => {
-        if (sideSeen && !sideOpen) footer.current?.querySelector("button")?.focus();
+        if (sideSeen && !sideOpen) mainAction()?.focus();
     }, [sideSeen, sideOpen]);
 
     return (
@@ -37,7 +60,17 @@ export function DetailDialog({ title, description, groups, onClose, children, si
             <AlertDialogContent
                 size={sideOpen ? "lg" : "md"}
                 className="gap-0 transition-[max-width]"
-                onCloseAutoFocus={(event) => !(event.target as Element).isConnected && onClose()}
+                onOpenAutoFocus={(event) => {
+                    const main = mainAction();
+                    if (sideOpen || !main) return;
+                    event.preventDefault();
+                    main.focus();
+                }}
+                onCloseAutoFocus={(event) => {
+                    if ((event.target as Element).isConnected) return;
+                    afterClose.current?.();
+                    onClose();
+                }}
             >
                 <div className="flex min-w-0 flex-col lg:flex-row">
                     <div
@@ -55,7 +88,13 @@ export function DetailDialog({ title, description, groups, onClose, children, si
                                 {shownGroups.map((rows) => (
                                     <dl key={rows[0][0]} className="flex flex-col gap-2.5 p-4">
                                         {rows.map(([label, value]) => (
-                                            <div key={label} className="grid gap-x-4 sm:grid-cols-[6.5rem_minmax(0,1fr)]">
+                                            <div
+                                                key={label}
+                                                className={cn(
+                                                    "grid gap-x-4 sm:grid-cols-[6.5rem_minmax(0,1fr)]",
+                                                    isValidElement(value) && value.type === Switch && "grid-cols-[6.5rem_minmax(0,1fr)] items-center",
+                                                )}
+                                            >
                                                 <dt className="text-muted-foreground">{label}</dt>
                                                 <dd className="whitespace-pre-line wrap-anywhere">{value}</dd>
                                             </div>
@@ -64,7 +103,30 @@ export function DetailDialog({ title, description, groups, onClose, children, si
                                 ))}
                             </div>
                         )}
-                        {children && <AlertDialogFooter ref={footer} className={cn(sideOpen && "max-lg:hidden lg:invisible")}>{children}</AlertDialogFooter>}
+                        {(menu || children) && (
+                            <CloseThen value={closeThen}>
+                                <AlertDialogFooter
+                                    ref={footer}
+                                    inert={sideOpen}
+                                    className={cn(
+                                        "flex-row flex-nowrap justify-end gap-2 [&>:not([data-menu])]:min-w-0 [&>:not([data-menu])]:flex-1 max-sm:[&>:not([data-menu])]:px-2 sm:[&>:not([data-menu])]:max-w-40",
+                                        sideOpen && "max-lg:hidden lg:opacity-0",
+                                    )}
+                                >
+                                    {menu && (
+                                        <DropdownMenu modal={false}>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button data-menu variant="outline" size="icon" className="flex-none" aria-label="More actions">
+                                                    <MoreHorizontal />
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="start">{menu}</DropdownMenuContent>
+                                        </DropdownMenu>
+                                    )}
+                                    {children}
+                                </AlertDialogFooter>
+                            </CloseThen>
+                        )}
                         <CloseButton aria-label="Close" className={cn("absolute -top-2 -right-2", sideOpen && "lg:hidden")} onClick={() => setOpen(false)} />
                     </div>
 

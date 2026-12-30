@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Ban, Coins, History, Infinity as InfinityIcon, MoreHorizontal, Share2, ShieldCheck, ShieldOff } from "lucide-react";
 import { toast } from "sonner";
 import { AvatarImage } from "@/components/AvatarImage";
@@ -26,8 +26,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { DataTable, type DataColumn } from "@/components/config/DataTable";
-import { DetailDialog } from "@/components/config/DetailDialog";
+import { CloseFirstButton, DetailDialog } from "@/components/config/DetailDialog";
 import { HistoryPanel } from "@/components/config/HistoryPanel";
 import { fieldLabel } from "@/components/config/Section";
 import { formatDate, formatShortDate, send } from "@/components/config/send";
@@ -93,13 +94,24 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
     const [busy, setBusy] = useState(false);
     const [crediting, setCrediting] = useState<{ user: UserRow; total: string } | null>(null);
     const [confirming, setConfirming] = useState<{ user: UserRow; flag: Flag } | null>(null);
-    const [opened, setOpened] = useState<UserRow | null>(null);
+    const [openedId, setOpenedId] = useState<string | null>(null);
     const [historyOpen, setHistoryOpen] = useState(false);
+    const opened = users.find((u) => u.id === openedId);
 
     function openDetails(user: UserRow, withHistory: boolean) {
         setHistoryOpen(withHistory);
-        setOpened(user);
+        setOpenedId(user.id);
     }
+
+    const flagSwitch = (user: UserRow, flag: Flag, label: string) => (
+        <Switch
+            className="align-middle"
+            checked={user[flag]}
+            disabled={flag === "admin" && user.id === selfId}
+            onCheckedChange={() => setConfirming({ user, flag })}
+            aria-label={`${user.name || user.id} ${label}`}
+        />
+    );
 
     const patch = async (user: UserRow, changes: Partial<Pick<UserRow, "credits" | Flag>>) => {
         setBusy(true);
@@ -197,9 +209,7 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
             accessorFn: (u) => (u.canShare ? 1 : 0),
             sortFn: "basic",
             sortDescFirst: true,
-            cell: ({ row: { original: user } }) => (
-                <Badge variant={user.canShare ? "default" : "outline"} className="min-w-12">{user.canShare ? "On" : "Off"}</Badge>
-            ),
+            cell: ({ row: { original: user } }) => flagSwitch(user, "canShare", "sharing"),
         },
         { id: "downloads", header: "Clips", accessorFn: (u) => u.downloads, sortFn: "basic", sortDescFirst: true },
         {
@@ -293,27 +303,41 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
                 <DetailDialog
                     title={opened.name || "(no name)"}
                     description={`Last login ${formatDate(opened.lastLoginAt)}`}
-                    onClose={() => setOpened(null)}
+                    onClose={() => setOpenedId(null)}
                     side={<HistoryPanel userId={opened.id} onClose={() => setHistoryOpen(false)} />}
                     sideOpen={historyOpen}
                     onSideClose={() => setHistoryOpen(false)}
                     groups={[
                         [
-                            ...(opened.banned || opened.admin
-                                ? [["Status", [opened.banned && "Banned", opened.admin && "Admin"].filter(Boolean).join(", ")] as [string, string]]
-                                : []),
-                            ["Credits", opened.unlimited ? "Unlimited" : opened.held ? `${opened.credits}, held because the Discord account is too new` : opened.credits],
+                            ...(opened.banned ? [["Status", "Banned"] as [string, string]] : []),
+                            ...(opened.unlimited
+                                ? []
+                                : [["Credits", opened.held ? `${opened.credits}, held because the Discord account is too new` : opened.credits] as [string, ReactNode]]),
                             ["Clips", opened.downloads],
-                            ["Sharing", opened.canShare ? "On" : "Off"],
+                        ],
+                        [
+                            ["Unlimited", flagSwitch(opened, "unlimited", "unlimited")],
+                            ["Sharing", flagSwitch(opened, "canShare", "sharing")],
+                            ["Admin", flagSwitch(opened, "admin", "admin")],
                         ],
                         [
                             ["User ID", opened.id],
                             ["Last IP", opened.lastIp ?? "Unknown"],
                         ],
                     ]}
+                    menu={opened.id !== selfId && (
+                        <DropdownMenuItem variant={opened.banned ? "default" : "destructive"} onSelect={() => setConfirming({ user: opened, flag: "banned" })}>
+                            <Ban /> {opened.banned ? "Unban" : "Ban"}
+                        </DropdownMenuItem>
+                    )}
                 >
+                    {!opened.unlimited && (
+                        <CloseFirstButton variant="outline" disabled={busy} then={() => void openCredits(opened)}>
+                            <Coins /> Credits
+                        </CloseFirstButton>
+                    )}
                     <Button onClick={() => setHistoryOpen(true)}>
-                        <History /> Clip history
+                        <History /> History
                     </Button>
                 </DetailDialog>
             )}

@@ -13,7 +13,7 @@ export default function ClipNotFound() {
         <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-3 py-10 text-center animate-in fade-in-0 duration-300">
             <h1 className="text-xl font-heading">This clip has ended</h1>
             <p className="text-muted-foreground">The link is no longer available.</p>
-            <Link href="/" className={buttonVariants({ variant: "outline" })}>
+            <Link href="/" className={buttonVariants()}>
                 Go to Klip-Klop
             </Link>
         </main>

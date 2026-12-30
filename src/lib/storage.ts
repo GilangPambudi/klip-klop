@@ -4,9 +4,10 @@ import http from "http";
 import https from "https";
 import { Transform } from "stream";
 import { pipeline } from "stream/promises";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "./db/index.ts";
-import { config } from "./db/schema.ts";
+import { config, proxies } from "./db/schema.ts";
+import { proxyIdFrom, storageUrlForProxy } from "./storage-address.ts";
 import type { StorageState } from "./share-types.ts";
 
 const CONNECT_TIMEOUT_MS = 5_000;
@@ -37,11 +38,18 @@ interface Target {
   token: string;
 }
 
+export async function resolveAddress(address: string) {
+  const proxyId = proxyIdFrom(address);
+  if (proxyId === null) return address.replace(/\/+$/, "") || null;
+  const [proxy] = await db().select({ url: proxies.url }).from(proxies).where(eq(proxies.id, proxyId));
+  return proxy ? storageUrlForProxy(proxy.url) : null;
+}
+
 export async function storageTarget(): Promise<Target | null> {
   try {
     const rows = await db().select().from(config).where(inArray(config.name, ["storage_url", "storage_token"]));
     const values = Object.fromEntries(rows.map((r) => [r.name, r.value]));
-    const url = (values.storage_url ?? "").replace(/\/+$/, "");
+    const url = await resolveAddress(values.storage_url ?? "");
     return url && values.storage_token ? { url, token: values.storage_token } : null;
   } catch {
     return null;
@@ -158,6 +166,7 @@ async function sendFile(target: Target, { key, filePath, title, expiresAt, onPro
   const size = fs.statSync(filePath).size;
   const url = new URL(`${target.url}/o/${key}`);
   const hash = crypto.createHash("sha256");
+  const startedAt = Date.now();
   let sent = 0;
 
   const req = (url.protocol === "https:" ? https : http).request(url, {
@@ -200,10 +209,12 @@ async function sendFile(target: Target, { key, filePath, title, expiresAt, onPro
   let result: { status: number; body: string };
   try {
     result = await answer;
-  } catch {
+  } catch (error) {
+    console.error(`Storage: sending broke after ${sent} of ${size} bytes in ${Date.now() - startedAt} ms:`, error);
     throw new StorageError("broken");
   }
   if (result.status !== 201) {
+    console.error(`Storage: answered ${result.status} after ${sent} of ${size} bytes: ${result.body.slice(0, 200).trim()}`);
     req.destroy();
     const kind = failureFor(result.status);
     throw new StorageError(kind === "missing" ? "broken" : kind);

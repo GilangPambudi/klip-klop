@@ -22,7 +22,7 @@ import { AnnouncementsTab } from "@/components/config/AnnouncementsTab";
 import { BlockedTab, type BlockedRow } from "@/components/config/BlockedTab";
 import { ClipsTab } from "@/components/config/ClipsTab";
 import { ProxiesTab, type ProxyRow } from "@/components/config/ProxiesTab";
-import { Facts, fieldLabel, Section } from "@/components/config/Section";
+import { Facts, fieldLabel, SaveRow, Section, type SaveState } from "@/components/config/Section";
 import { StorageSection } from "@/components/config/StorageSection";
 import { formatDate, send } from "@/components/config/send";
 import { UsersTab, type UserRow } from "@/components/config/UsersTab";
@@ -31,7 +31,9 @@ import { cn } from "@/lib/utils";
 const HEIGHTS = ["max", "2160", "1440", "1080", "720", "480", "360"];
 const THEMES = ["mono", "neon", "mono-light", "mono-dark", "neon-light", "neon-dark"];
 
-const PANEL = "flex flex-col gap-3 pt-2 data-[state=inactive]:top-18 lg:data-[state=inactive]:top-14";
+const STORAGE_FIELDS = ["storage_url", "storage_token", "upload_max_mb", "share_default_lifetime"] as const;
+
+const PANEL ="flex flex-col gap-3 pt-2 data-[state=inactive]:top-18 lg:data-[state=inactive]:top-14";
 
 interface Maintenance {
     on: boolean;
@@ -70,14 +72,16 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
     const [proxies, setProxies] = useState(initialProxies);
     const [users, setUsers] = useState(initialUsers);
     const [blocked, setBlocked] = useState(initialBlocked);
-    const [settings, setSettings] = useState<Settings>({
+    const [saved, setSaved] = useState<Settings>({
         ...initialSettings,
         default_height: initialSettings.default_height || "max",
         default_theme: initialSettings.default_theme || "mono",
         retention_hours: initialSettings.retention_hours || "24",
+        share_default_lifetime: initialSettings.share_default_lifetime || "7d",
     });
+    const [settings, setSettings] = useState(saved);
     const [showSession, setShowSession] = useState(false);
-    const [saving, setSaving] = useState(false);
+    const [saving, setSaving] = useState<string | null>(null);
     const [failure, setFailure] = useState<Failure | null>(null);
 
     const fail = (title: string, err: unknown) =>
@@ -85,17 +89,29 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
 
     const set = (name: keyof Settings) => (value: string) => setSettings((s) => ({ ...s, [name]: value }));
 
-    const saveSettings = async () => {
-        setSaving(true);
+    const pick = (from: Settings, names: readonly (keyof Settings)[]) =>
+        Object.fromEntries(names.map((name) => [name, from[name]])) as Partial<Settings>;
+
+    const saveSection = async (title: string, names: readonly (keyof Settings)[]) => {
+        const changed = names.filter((name) => settings[name] !== saved[name]);
+        setSaving(title);
         try {
-            setSettings(await send<Settings>("/api/admin/settings", "PUT", settings));
-            toast.success("Settings saved");
+            const stored = pick(await send<Settings>("/api/admin/settings", "PUT", pick(settings, changed)), changed);
+            setSaved((s) => ({ ...s, ...stored }));
+            setSettings((s) => ({ ...s, ...stored }));
+            toast.success(`${title} saved`);
         } catch (err) {
-            fail("Could not save settings", err);
+            fail(`Could not save ${title}`, err);
         } finally {
-            setSaving(false);
+            setSaving(null);
         }
     };
+
+    const saveState = (title: string, names: readonly (keyof Settings)[]): SaveState => ({
+        dirty: names.some((name) => settings[name] !== saved[name]),
+        saving: saving === title,
+        onSave: () => void saveSection(title, names),
+    });
 
     const loadCookieFile = async (file: File | undefined) => {
         if (file) setYtText(await file.text());
@@ -206,7 +222,7 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
                                 />
                             </div>
                             <div className="flex justify-end">
-                                <Button variant="secondary" size="sm" className="max-sm:w-full" disabled={maintenanceBusy} onClick={() => void saveMaintenance(maintenance.on)}>
+                                <Button size="sm" className="max-sm:w-full" disabled={maintenanceBusy} onClick={() => void saveMaintenance(maintenance.on)}>
                                     Save message
                                 </Button>
                             </div>
@@ -281,6 +297,7 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
                                     <Input id="retention" inputMode="decimal" value={settings.retention_hours} onChange={(e) => set("retention_hours")(e.target.value)} />
                                 </div>
                             </div>
+                            <SaveRow save={saveState("General", ["default_height", "default_theme", "retention_hours"])} />
                         </Section>
 
                         <Section title="Instagram" hint="The sessionid cookie of a signed-in Instagram account, so posts that need a login can load.">
@@ -300,9 +317,10 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
                                     </Button>
                                 </div>
                             </div>
+                            <SaveRow save={saveState("Instagram", ["instagram_sessionid"])} />
                         </Section>
 
-                        <StorageSection settings={settings} set={set} />
+                        <StorageSection settings={settings} set={set} proxies={proxies} save={saveState("Storage", STORAGE_FIELDS)} />
 
                         {NUMBER_GROUPS.filter((group) => group.id !== "storage").map((group) => (
                             <Section key={group.id} title={group.title} hint={group.hint}>
@@ -314,15 +332,9 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
                                         </div>
                                     ))}
                                 </div>
+                                <SaveRow save={saveState(group.title, NUMBER_FIELDS.filter((field) => field.group === group.id).map((field) => field.name))} />
                             </Section>
                         ))}
-
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
-                            <span className="text-sm text-muted-foreground">Saves General, Instagram, Storage, Preview, Traffic and Accounts.</span>
-                            <Button className="max-sm:w-full" onClick={() => void saveSettings()} disabled={saving}>
-                                {saving ? "Saving..." : "Save settings"}
-                            </Button>
-                        </div>
                     </TabsContent>
 
                     <TabsContent value="proxies" data-tab-content className={PANEL}>

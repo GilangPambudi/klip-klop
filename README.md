@@ -16,7 +16,7 @@
 
 ---
 
-Paste a link, set a start and an end, and clip just that part as a video or as audio. Forked from [yt-trimmer](https://github.com/maykbrito/yt-trimmer) by Mayk Brito and rebuilt into a hosted service with accounts, credits and share links.
+Paste a link, set a start and an end, and clip just that part as a video or as audio. Forked from [yt-trimmer](https://github.com/maykbrito/yt-trimmer) by Mayk Brito and rebuilt into a hosted service with accounts, credits and watch links that play inside Discord.
 
 ## Features
 
@@ -28,7 +28,10 @@ Paste a link, set a start and an end, and clip just that part as a video or as a
 - **Credits**: every account starts with 3 clips. Accounts can be made unlimited or banned.
 - **Private history**: each account sees only its own clips. Expired ones stay listed.
 - **Clip again**: make exactly the same clip again for a credit, or open its settings in the editor first.
-- **Temporary share links**: every clip gets a link that works until the file expires.
+- **Temporary download links**: every clip gets a download link that works until the file expires.
+- **Watch links**: accounts that are allowed to can share a finished MP4 clip as `/v/<code>`, a public page that Discord can play in place. The code is random or your own.
+- **Your own storage**: shared clips are kept on your own device through [Protol](https://github.com/GilangPambudi/protol), not on the server. You choose how long each one lives: a day, a week, a month, a custom time or forever.
+- **Upload**: accounts that can share can also upload a video file and clip it in the same editor.
 - **Announcements**: admins can message everyone or one user, with bonus credits if they like.
 - **Link previews**: a generated preview image for Discord, WhatsApp and other apps.
 
@@ -36,8 +39,9 @@ Paste a link, set a start and an end, and clip just that part as a video or as a
 
 1. **Probe.** The server runs yt-dlp on the link to read the video's details and save a small preview, so you can pick a range in the built-in player.
 2. **Clip.** On Clip, yt-dlp fetches only the requested section (`--download-sections`) and ffmpeg converts it to the format you chose.
-3. **Share.** The file is stored with an expiry time (`retention_hours` in the `config` table) and served through a share link that stops working when the file expires.
-4. **Account.** Sign-in, credits and download history live in MySQL or MariaDB through Drizzle ORM.
+3. **Download.** The file is stored with an expiry time (`retention_hours` in the `config` table) and served through a download link that stops working when the file expires.
+4. **Share.** Sharing a clip makes sure it is a web-ready H.264 MP4, makes a thumbnail, sends the file to Protol over the tailnet, checks its SHA-256 and only then deletes it from the server. The watch page streams the video from the device on every play, with range requests, so the device is never opened to the internet. When the device is offline the page still opens, with the thumbnail and a message.
+5. **Account.** Sign-in, credits and download history live in MySQL or MariaDB through Drizzle ORM.
 
 ## Installation
 
@@ -45,7 +49,7 @@ Paste a link, set a start and an end, and clip just that part as a video or as a
 
 - [Node.js](https://nodejs.org/) 20.9 or later (22.18 or later to run the tests)
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/Installation)
-- [ffmpeg](https://ffmpeg.org/download.html)
+- [ffmpeg](https://ffmpeg.org/download.html), which includes `ffprobe`
 - A MySQL or MariaDB database
 
 Klip-Klop does not include `yt-dlp` or `ffmpeg`. Both commands must be installed separately and available on your system `PATH`.
@@ -130,14 +134,24 @@ Accounts with `admin` set to `1` get a Config entry in the avatar menu. With sig
 
 - **Settings**: maintenance, YouTube cookies, yt-dlp and the site settings below.
 - **Proxies**: the proxy list. Drag a row to change the order; it saves on drop.
-- **Users**: search, sort and filter accounts, set credits, unlimited, admin and ban, and open one account's clip history.
-- **Clips**: every clip by every account: who made it, the source link, the range, the format, and how often the file was downloaded (counted since 1.1.0, share links included).
+- **Users**: search, sort and filter accounts, set credits, unlimited, admin, sharing and ban, and open one account's clip history.
+- **Clips**: every clip by every account: who made it, the source link, the range, the format, and how often the file was downloaded (counted since 1.1.0, download links included). Shared clips also show their watch link, views and expiry.
 - **News**: announcements for everyone or one user. Each opens once as a dialog and stays behind the bell in the editor, until its end date or until you turn it off. Announcements are never deleted, so the list keeps a record of every bonus, and one that is off can be turned on again without paying the bonus twice. Bonus credits are added right away. An announcement to everyone with a bonus reaches the accounts that exist at that moment, except unlimited, banned and held ones.
 - **Blocked**: blocked IPs.
 
 Proxies are tried top to bottom for the platforms each one is set for. When one fails with a block or connection error, the next takes over; with none switched on, the server goes direct. Use HTTP proxies: ffmpeg cuts clips over HTTP only, so a SOCKS proxy works for full downloads alone. The Test button reports the exit IP and cuts two seconds of a YouTube video through the proxy.
 
 The yt-dlp section in the Settings tab shows the installed and newest stable versions, updates to stable or nightly, and rolls back to the version before the last update. Its test loads a link with the same cookies and proxies as the editor and shows the real error with a hint on what to try. Updating and rolling back work on a Linux server only, and need passwordless `sudo` when the app cannot write to the folder yt-dlp is in. Other apps that use the same yt-dlp get the new version too.
+
+#### Sharing and storage
+
+Sharing is off until you set it up, and accounts that may not share see no difference.
+
+1. In Protol, open the **Storage** tab, turn on **Serve files** and copy the access token. The server running Klip-Klop must be on the same tailnet and on Protol's list of allowed devices.
+2. On `/config`, Settings → Storage, fill in the address (`http://<tailnet IP>:8889`) and the token, press **Test**, then save.
+3. On `/config`, Users, turn on sharing for each account that may use it.
+
+Sharing is free; a credit is only used by Clip. A shared clip has one copy, on your device: if you delete it there or uninstall Protol, it is gone. Expired and deleted clips are removed from the device every 10 minutes, and a delete is retried until the device is back online. Views are counted once per IP address per 30 minutes; only a hash of the address is kept, for 24 hours.
 
 #### Site settings (`config` table)
 
@@ -149,6 +163,10 @@ Editable on `/config` or by hand. These take effect without a restart:
 | `default_theme` | `mono` or `neon` (light or dark to match the visitor's device), or a fixed `mono-light`, `mono-dark`, `neon-light`, `neon-dark` | Theme for visitors who have not picked one |
 | `retention_hours` | a positive number | Hours before a finished download is deleted |
 | `instagram_sessionid` | the `sessionid` cookie of a logged-in Instagram account | Lets the server load Instagram posts that need a login; leave the row out to go without |
+| `storage_url` | `http://100.x.y.z:8889` | Address of the Protol storage; leave the row out to turn sharing off |
+| `storage_token` | the access token from Protol | Sent with every storage request |
+| `upload_max_mb` | a whole number, default `500` | Largest video file that can be uploaded |
+| `share_default_lifetime` | `1d`, `7d`, `30d`, `forever`, or any number with `h` or `d` | Lifetime preselected when sharing, default `7d` |
 
 A missing or invalid value falls back to `max`, `mono` and `24`.
 
@@ -171,7 +189,7 @@ A limited account also runs one download at a time, cannot download live streams
 
 #### Maintenance and blocked IPs
 
-The Settings tab on `/config` has a maintenance switch with an optional message. While it is on, visitors get a maintenance page and every load, download, preview and share link answers 503. Admin accounts keep using the site, and the page has an Admin log in button.
+The Settings tab on `/config` has a maintenance switch with an optional message. While it is on, visitors get a maintenance page and every load, download, preview, download link and watch link answers 503. Admin accounts keep using the site, and the page has an Admin log in button.
 
 The Blocked tab blocks an IP for a number of hours (24 by default). A blocked IP gets 403 on the same routes. Admin accounts are never blocked. One IP can be shared by many people, so keep blocks short.
 
@@ -197,6 +215,7 @@ An account is created the first time someone logs in.
 - `credits`: clips left. Starts at 3 and never refills; edit the number to top an account up.
 - `credits_held`: set on a Discord account younger than `min_account_age_days` (90 by default, `0` turns it off, read from the account ID). It starts with 0 credits, and its starting credits are added on the first login after it is old enough. Editing its credits on `/config` clears the hold.
 - `unlimited`: set to `1` to stop charging the account.
+- `can_share`: set to `1` to let the account share clips and upload videos.
 - `banned`: set to `1` to block its downloads.
 - `admin`: set to `1` to open `/config` for the account.
 
@@ -209,7 +228,7 @@ The version lives in `package.json` and shows at the bottom of the page. Raise i
 ## Development
 
 ```bash
-npm test          # filename, config and (with DATABASE_URL set) account and announcement tests
+npm test          # filename, config and (with DATABASE_URL set) account, announcement and sharing tests
 npx tsc --noEmit  # typecheck
 npm run lint      # eslint
 ```
@@ -228,11 +247,11 @@ The account tests use the database in `DATABASE_URL`. They create throwaway `tes
 
 - `src/app`: pages and API routes.
 - `src/components`: the editor UI.
-- `src/lib`: downloading, file naming, share links and the database layer (`src/lib/db`).
+- `src/lib`: downloading, file naming, download links, sharing, the storage client and the database layer (`src/lib/db`).
 - `drizzle`: database migrations.
 - `scripts`: tests and the server deploy script.
 - `assets/fonts`: IBM Plex Mono, used for the link preview image.
-- `download`: finished downloads. Not committed.
+- `download`: finished downloads, uploads waiting to be clipped (24 hours) and thumbnails of shared clips. Not committed.
 - `DESIGN.md`: the design rules.
 
 ## License

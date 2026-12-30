@@ -3,7 +3,7 @@ import { currentAdmin } from "@/auth";
 import { updateUser, type UserChanges } from "@/lib/db/accounts";
 import { usersForAdmin } from "@/lib/admin-users";
 
-const FLAGS = ["unlimited", "banned", "admin"] as const;
+const FLAGS = ["unlimited", "banned", "admin", "canShare"] as const;
 const MAX_CREDITS = 1_000_000;
 
 type Params = { params: Promise<{ id: string }> };

@@ -1,6 +1,7 @@
 import { db } from "./index.ts";
 import { config } from "./schema.ts";
 import { numberField, type NumberSettingName } from "../setting-fields.ts";
+import { keepMs } from "../share-rules.ts";
 
 export const THEME_IDS = ["mono-light", "mono-dark", "neon-light", "neon-dark"];
 /** A family on its own means "this look, light or dark to match the visitor's device". */
@@ -29,6 +30,8 @@ export interface SiteConfig {
   downloadTimeoutMinutes: number;
   downloadMaxMb: number;
   minAccountAgeDays: number;
+  uploadMaxMb: number;
+  shareDefaultKeep: string;
   maintenance: boolean;
   maintenanceMessage: string;
 }
@@ -92,6 +95,8 @@ export function parseConfig(values: Record<string, string>): SiteConfig {
     downloadTimeoutMinutes: numberSetting(values, "download_timeout_minutes"),
     downloadMaxMb: numberSetting(values, "download_max_mb"),
     minAccountAgeDays: numberSetting(values, "min_account_age_days"),
+    uploadMaxMb: numberSetting(values, "upload_max_mb"),
+    shareDefaultKeep: keepMs(values.share_default_lifetime ?? "") === undefined ? "7d" : values.share_default_lifetime,
     maintenance: values.maintenance === "1",
     maintenanceMessage: values.maintenance_message?.trim() ?? "",
   };

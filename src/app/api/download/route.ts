@@ -9,6 +9,8 @@ import { getAccount, refundCredit, takeCredit } from "@/lib/db/accounts";
 import { logEvent } from "@/lib/db/events";
 import { gate } from "@/lib/gate";
 import { claimAccount, freeDiskGb, MESSAGES, startJob, tierOf } from "@/lib/guard";
+import { uploadIdFrom } from "@/lib/share-rules";
+import { clipUpload, findUpload, keepUploadFresh } from "@/lib/uploads";
 
 const TIME = /^(\d{1,3}):(\d{2}):(\d{2})$/;
 
@@ -69,14 +71,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const link = parseLink(body.url);
-    if (!link?.platform || !link.key) {
+    const uploadId = account.canShare ? uploadIdFrom(body.url) : null;
+    const upload = uploadId ? findUpload(uploadId, owner) : null;
+    if (uploadId && !upload) {
+      return NextResponse.json(
+        { error: "That upload is gone. Upload the file again." },
+        { status: 404 },
+      );
+    }
+    if (upload && startSec * 1000 >= upload.durationMs) {
+      return NextResponse.json(
+        { error: "Start is after the end of the video" },
+        { status: 400 },
+      );
+    }
+
+    const link = upload ? null : parseLink(body.url);
+    if (!upload && (!link?.platform || !link.key)) {
       return NextResponse.json(
         { error: "This link is not supported" },
         { status: 400 },
       );
     }
-    const url = link.url;
+    const url = link?.url ?? body.url;
 
     if (format !== undefined && format !== "mp4" && !isAudioFormat(format)) {
       return NextResponse.json(
@@ -100,7 +117,9 @@ export async function POST(req: NextRequest) {
     }
 
     const maxClip = config.maxClipMinutes * 60;
-    if (limited && endSec !== 0 && endSec - startSec > maxClip) {
+    const lengthSec =
+      endSec !== 0 ? endSec - startSec : upload ? upload.durationMs / 1000 - startSec : 0;
+    if (limited && lengthSec > maxClip) {
       return NextResponse.json(
         { error: `Clips can be at most ${config.maxClipMinutes} minutes long` },
         { status: 400 },
@@ -135,7 +154,22 @@ export async function POST(req: NextRequest) {
     let file: string;
     let token: string;
     try {
-      file = await downloadPart({
+      if (uploadId) keepUploadFresh(uploadId);
+      file = upload
+        ? await clipUpload({
+            source: upload.filePath,
+            owner,
+            filename: typeof filename === "string" ? filename : "",
+            startSec,
+            endSec,
+            height: maxHeight,
+            audio,
+            run: {
+              signal: req.signal,
+              timeoutMs: limited ? config.downloadTimeoutMinutes * 60 * 1000 : undefined,
+            },
+          })
+        : await downloadPart({
         url,
         from: start,
         to: end,
@@ -168,11 +202,12 @@ export async function POST(req: NextRequest) {
       await logEvent("download_failed", ip, owner, describeToolError(error, "Download failed"));
       throw error;
     }
-    await logEvent("download", ip, owner, `${link.platform} ${start}-${end} ${format ?? "mp4"}`);
+    await logEvent("download", ip, owner, `${link?.platform ?? "upload"} ${start}-${end} ${format ?? "mp4"}`);
 
     return NextResponse.json({
       success: true,
       file,
+      token,
       name: displayName(owner, file),
       downloadUrl: `/api/d/${token}`,
       credits: (await getAccount(owner))?.credits ?? null,

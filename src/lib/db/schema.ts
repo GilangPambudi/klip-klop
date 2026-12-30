@@ -26,6 +26,7 @@ export const users = mysqlTable("users", {
   banned: boolean("banned").notNull().default(false),
   admin: boolean("admin").notNull().default(false),
   creditsHeld: boolean("credits_held").notNull().default(false),
+  canShare: boolean("can_share").notNull().default(false),
   createdAt: datetime("created_at").notNull(),
   lastLoginAt: datetime("last_login_at").notNull(),
 });
@@ -90,6 +91,51 @@ export const downloads = mysqlTable(
     expiresAt: datetime("expires_at").notNull(),
   },
   (table) => [index("downloads_user_idx").on(table.userId)],
+);
+
+export const shares = mysqlTable(
+  "shares",
+  {
+    id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    code: varchar("code", { length: 40 }).notNull(),
+    activeCode: varchar("active_code", { length: 40 }).unique("shares_active_code_unique"),
+    userId: varchar("user_id", { length: 80 })
+      .notNull()
+      .references(() => users.id),
+    downloadToken: varchar("download_token", { length: 24 }).notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    storageKey: varchar("storage_key", { length: 24 }).notNull().unique("shares_storage_key_unique"),
+    size: bigint("size", { mode: "number" }).notNull().default(0),
+    sha256: varchar("sha256", { length: 64 }).notNull().default(""),
+    durationMs: int("duration_ms").notNull().default(0),
+    width: int("width").notNull().default(0),
+    height: int("height").notNull().default(0),
+    allowDownload: boolean("allow_download").notNull().default(true),
+    views: int("views").notNull().default(0),
+    status: varchar("status", { length: 10 }).notNull(),
+    purgePending: boolean("purge_pending").notNull().default(false),
+    createdAt: datetime("created_at").notNull(),
+    expiresAt: datetime("expires_at"),
+    endedAt: datetime("ended_at"),
+  },
+  (table) => [
+    index("shares_user_idx").on(table.userId, table.createdAt),
+    index("shares_status_idx").on(table.status, table.expiresAt),
+    index("shares_download_idx").on(table.downloadToken),
+  ],
+);
+
+export const shareViews = mysqlTable(
+  "share_views",
+  {
+    shareId: bigint("share_id", { mode: "number" }).notNull(),
+    ipHash: varchar("ip_hash", { length: 64 }).notNull(),
+    seenAt: datetime("seen_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.shareId, table.ipHash] }),
+    index("share_views_seen_idx").on(table.seenAt),
+  ],
 );
 
 export const announcements = mysqlTable("announcements", {

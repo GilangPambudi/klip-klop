@@ -1,6 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import { ShareDialog } from "@/components/video-editor/ShareDialog";
+import type { ShareTarget } from "@/components/video-editor/share-client";
+import { useUpload } from "@/components/video-editor/useUpload";
+import type { SharingOptions } from "@/lib/share-types";
 import { Version } from "@/components/Version";
 import { Header } from "@/components/video-editor/Header";
 import { Content } from "@/components/video-editor/Content";
@@ -19,11 +23,14 @@ interface VideoEditorProps {
     defaultHeight: number | null;
     previewRetries: number;
     announcements: UserAnnouncement[];
+    sharing: SharingOptions | null;
 }
 
-export default function VideoEditor({ user, providers, defaultHeight, previewRetries, announcements }: VideoEditorProps) {
+export default function VideoEditor({ user, providers, defaultHeight, previewRetries, announcements, sharing }: VideoEditorProps) {
     const authEnabled = providers.length > 0;
-    const { state, setters, actions, contentRef } = useVideoEditor(authEnabled && !user, user?.credits ?? null, defaultHeight);
+    const { state, setters, actions, contentRef } = useVideoEditor(authEnabled && !user, user?.credits ?? null, defaultHeight, !!sharing);
+    const { uploading, upload, cancel } = useUpload(sharing?.uploadMaxMb ?? 0, actions.loadUpload, actions.uploadFailed);
+    const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
 
     return (
         <div className="flex flex-col gap-3 lg:h-full">
@@ -34,7 +41,23 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                 onBeforeRedirect={actions.saveDraft}
             />
             <ErrorDialog failure={state.failure} onClose={() => setters.setFailure(null)} />
+            {sharing && (
+                <ShareDialog
+                    target={shareTarget}
+                    sharing={sharing}
+                    onClose={() => setShareTarget(null)}
+                    onRefresh={actions.refreshShares}
+                    onShared={actions.handleShared}
+                />
+            )}
             <Header
+                source={sharing ? {
+                    showingUpload: state.showingUpload,
+                    uploading,
+                    onLoad: actions.loadUrl,
+                    onUpload: upload,
+                    onCancelUpload: cancel,
+                } : null}
                 authEnabled={authEnabled}
                 user={user}
                 announcements={announcements}
@@ -95,6 +118,11 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                         onDownload={actions.handleDownload}
                         onOpenFolder={actions.handleOpenFolder}
                         onInputFocus={actions.handleInputFocus}
+                        sharing={sharing}
+                        shareable={state.shareable}
+                        onShare={setShareTarget}
+                        sharesVersion={state.sharesVersion}
+                        onSharesChanged={actions.refreshShares}
                     />
                 </div>
             </div>

@@ -1,5 +1,8 @@
 import React, { useState } from "react";
-import { Activity, Play, Download, Loader2, FolderOpen, Copy, History, Scissors } from "lucide-react";
+import { Activity, Play, Download, Loader2, FolderOpen, Copy, History, Scissors, Share2 } from "lucide-react";
+import { SharedClips } from "@/components/video-editor/SharedClips";
+import type { ShareTarget } from "@/components/video-editor/share-client";
+import type { SharingOptions } from "@/lib/share-types";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -68,6 +71,11 @@ interface ControlsProps {
   onDownload: () => void;
   onOpenFolder: () => void;
   onInputFocus: (e: React.FocusEvent<HTMLInputElement>) => void;
+  sharing: SharingOptions | null;
+  shareable: ShareTarget | null;
+  onShare: (target: ShareTarget) => void;
+  sharesVersion: number;
+  onSharesChanged: () => void;
 }
 
 export function Controls({
@@ -101,12 +109,19 @@ export function Controls({
   onDownload,
   onOpenFolder,
   onInputFocus,
+  sharing,
+  shareable,
+  onShare,
+  sharesVersion,
+  onSharesChanged,
 }: ControlsProps) {
   const copyLink = (url: string) => {
     navigator.clipboard.writeText(new URL(url, window.location.origin).href);
     toast.success("Link copied to clipboard");
   };
   const [tab, setTab] = useState("trim");
+  const triggerClass = sharing ? "min-w-0 px-0.5 text-sm" : "text-sm";
+  const iconClass = sharing ? "hidden size-4 @min-[20rem]:block" : "size-4";
   const blockedReason = banned
     ? "Account banned"
     : credits !== 0
@@ -117,14 +132,19 @@ export function Controls({
 
   return (
     <Card className="flex flex-col overflow-hidden p-3 lg:h-full lg:p-4">
-      <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
-        <TabsList className="grid w-full grid-cols-2 flex-none">
-          <TabsTrigger value="trim" className="text-sm">
-            <Activity className="size-4" /> Controls
+      <Tabs value={!sharing && tab === "shared" ? "trim" : tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
+        <TabsList className={`grid w-full flex-none ${sharing ? "@container grid-cols-3" : "grid-cols-2"}`}>
+          <TabsTrigger value="trim" className={triggerClass}>
+            <Activity className={iconClass} /> Controls
           </TabsTrigger>
-          <TabsTrigger value="history" className="text-sm">
-            <History className="size-4" /> History
+          <TabsTrigger value="history" className={triggerClass}>
+            <History className={iconClass} /> History
           </TabsTrigger>
+          {sharing && (
+            <TabsTrigger value="shared" className={triggerClass}>
+              <Share2 className={iconClass} /> Shared
+            </TabsTrigger>
+          )}
         </TabsList>
 
         {/* Desktop: both panels fill the card and scroll inside it. Mobile: the page scrolls. */}
@@ -320,6 +340,16 @@ export function Controls({
                 >
                   <Play /> Preview
                 </Button>
+                {sharing && shareable ? (
+                  <Button
+                    className="min-w-0 flex-1 lg:min-w-fit"
+                    onClick={() => onShare(shareable)}
+                    disabled={!sharing.configured}
+                  >
+                    <Share2 />
+                    <span className="truncate">{sharing.configured ? "Share" : "Storage is not set up"}</span>
+                  </Button>
+                ) : (
                 <Button
                   className="min-w-0 flex-1 lg:min-w-fit"
                   onClick={onDownload}
@@ -334,6 +364,7 @@ export function Controls({
                     </>
                   )}
                 </Button>
+                )}
 
                 {isLocalhost && (
                   <Button
@@ -366,10 +397,22 @@ export function Controls({
                   setTab("trim");
                   onOpenInEditor(row);
                 }}
+                sharing={sharing}
+                onShare={onShare}
               />
             </div>
           </ScrollArea>
         </TabsContent>
+
+        {sharing && (
+          <TabsContent value="shared" className="min-h-0 lg:flex-1">
+            <ScrollArea className="h-full -ml-1 -mr-3 lg:-mr-4">
+              <div className="py-3 pl-1 pr-3 lg:py-4 lg:pr-4">
+                <SharedClips version={sharesVersion} onChanged={onSharesChanged} onCopy={copyLink} />
+              </div>
+            </ScrollArea>
+          </TabsContent>
+        )}
       </Tabs>
     </Card>
   );

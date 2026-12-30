@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -13,6 +13,44 @@ import { formatDate, formatShortDate, send } from "@/components/config/send";
 import { clipFormat, clipRange } from "@/lib/clip-text";
 import { clipTitle } from "@/lib/filenames";
 import type { AllClips, ClipRow } from "@/lib/links";
+
+const isShared = (row: ClipRow) => row.share?.status === "ready" || row.share?.status === "missing";
+
+function fileState(row: ClipRow) {
+    if (isShared(row)) return { label: "Shared", variant: "default" as const };
+    if (row.available) return { label: "Available", variant: "default" as const };
+    return { label: "Expired", variant: "outline" as const };
+}
+
+function link(href: string, text: string) {
+    return <a href={href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{text}</a>;
+}
+
+function detailGroups(row: ClipRow): [string, ReactNode][][] {
+    const shared = isShared(row) ? row.share : null;
+    const groups: [string, ReactNode][][] = [
+        [
+            ["Range", clipRange(row)],
+            ["Format", clipFormat(row)],
+            row.upload ? ["Source", "Uploaded file"] : [row.platform, link(row.sourceUrl, row.sourceUrl)],
+        ],
+        [
+            ...(shared ? [] : [[row.available ? "Expires" : "Expired", formatDate(row.expiresAt)] as [string, ReactNode]]),
+            ["Downloaded", `${row.fileDownloads}×`],
+            ["User ID", row.userId],
+        ],
+    ];
+    if (shared) {
+        const url = new URL(shared.path, window.location.origin).href;
+        groups.push([
+            ["Link", link(url, url)],
+            ["Views", shared.views],
+            ["Expires", shared.expiresAt ? formatDate(shared.expiresAt) : "Never"],
+            ["Stored on", "Phone"],
+        ]);
+    }
+    return groups;
+}
 
 const SORTS = [
     { id: "newest", label: "Newest first" },
@@ -92,7 +130,7 @@ export function ClipsTab() {
                                 <TableCell label="Made">{formatShortDate(row.createdAt)}</TableCell>
                                 <TableCell label="Downloaded">{row.fileDownloads}×</TableCell>
                                 <TableCell label="File">
-                                    <Badge variant={row.available ? "default" : "outline"} className="min-w-24">{row.available ? "Available" : "Expired"}</Badge>
+                                    <Badge variant={fileState(row).variant} className="min-w-24">{fileState(row).label}</Badge>
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -108,20 +146,9 @@ export function ClipsTab() {
                     title={clipTitle(opened.name)}
                     description={`Clipped by ${opened.userName || "(no name)"} on ${formatDate(opened.createdAt)}`}
                     onClose={() => setOpened(null)}
-                    groups={[
-                        [
-                            ["Range", clipRange(opened)],
-                            ["Format", clipFormat(opened)],
-                            [opened.platform, <a key="source" href={opened.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{opened.sourceUrl}</a>],
-                        ],
-                        [
-                            [opened.available ? "Expires" : "Expired", formatDate(opened.expiresAt)],
-                            ["Downloaded", `${opened.fileDownloads}×`],
-                            ["User ID", opened.userId],
-                        ],
-                    ]}
+                    groups={detailGroups(opened)}
                 >
-                    {opened.available && (
+                    {opened.available && !isShared(opened) && (
                         <a href={`/api/d/${opened.token}`} className={buttonVariants()}>
                             <Download /> Download
                         </a>

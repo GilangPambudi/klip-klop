@@ -5,9 +5,12 @@ import { AUTH_CHANNEL } from "@/lib/utils";
 import { formatClock, linkStartSeconds } from "@/lib/youtube";
 import { isAudioFormat, type MediaFormat } from "@/lib/formats";
 import { parseLink, type PlatformId } from "@/lib/platforms";
-import { reusableName } from "@/lib/filenames";
+import { clipTitle, reusableName } from "@/lib/filenames";
 import type { DownloadHistory, HistoryRow } from "@/lib/links";
+import { cleanTitle, isUploadSource } from "@/lib/share-rules";
+import type { UploadInfo } from "@/lib/share-types";
 import type { Failure } from "@/components/video-editor/ErrorDialog";
+import type { ShareTarget } from "@/components/video-editor/share-client";
 
 export type PlatformChoice = "auto" | PlatformId;
 
@@ -20,6 +23,7 @@ export function useVideoEditor(
   needsLogin: boolean,
   initialCredits: number | null,
   defaultHeight: number | null,
+  canShare: boolean,
 ) {
   const router = useRouter();
   // The balance from the page load, until a download reports a newer one.
@@ -58,6 +62,10 @@ export function useVideoEditor(
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [history, setHistory] = useState(NO_HISTORY);
   const [customFilename, setCustomFilename] = useState<string | null>(null);
+  const [uploadTitle, setUploadTitle] = useState<string | null>(null);
+  const [shareable, setShareable] = useState<(ShareTarget & { signature: string }) | null>(null);
+  const [sharesVersion, setSharesVersion] = useState(0);
+  const historyPageRef = useRef(0);
 
   // Refs
   const playerRef = useRef<HTMLVideoElement | null>(null);
@@ -118,7 +126,10 @@ export function useVideoEditor(
     fetch(`/api/links?page=${page}`)
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data.rows)) setHistory(data);
+        if (Array.isArray(data.rows)) {
+          historyPageRef.current = data.page;
+          setHistory(data);
+        }
       })
       .catch(() => {
         // Non-critical; the list just stays as-is.
@@ -241,6 +252,8 @@ export function useVideoEditor(
         setDownloadedFilename(null);
         setDownloadUrl(null);
         setCustomFilename(null);
+        setUploadTitle(null);
+        setShareable(null);
         probeVideo(link.url);
 
         const linkStart = link.platform === "youtube" ? linkStartSeconds(url) : 0;
@@ -293,6 +306,58 @@ export function useVideoEditor(
     requestAnimationFrame(scrollToPlayer);
   };
 
+  // Heights come sorted high to low. Preselect the site default, or the
+  // closest one below it; a video with nothing that low gets its lowest.
+  const preferredHeight = (list: number[]) => {
+    const preferred =
+      defaultHeight === null
+        ? list[0]
+        : (list.find((h) => h <= defaultHeight) ?? list.at(-1));
+    return preferred ? String(preferred) : "best";
+  };
+
+  const loadUpload = (info: UploadInfo) => {
+    probeRef.current++;
+    pendingHeightRef.current = null;
+    autoPreviewRef.current = null;
+    setIsProbing(false);
+    setUploadTitle(info.title);
+    setVideoUrl(info.title);
+    setVideoId(info.url);
+    setTitle(info.title);
+    setHeights(info.heights);
+    setSelectedHeight(preferredHeight(info.heights));
+    setPreviewUrl(info.previewUrl);
+    setFormat("mp4");
+    setDownloadedFilename(null);
+    setDownloadUrl(null);
+    setCustomFilename(null);
+    setShareable(null);
+    applyTimes(["0", "0", "0"], ["0", "0", "0"]);
+    toast.success("Video loaded!");
+    requestAnimationFrame(scrollToPlayer);
+  };
+
+  const uploadFailed = (message: string) =>
+    setFailure({ title: "Could not upload the video", message });
+
+  const loadUrl = () => {
+    autoPreviewRef.current = null;
+    handleUrlChange(videoUrl, true, true);
+  };
+
+  const refreshShares = () => {
+    setSharesVersion((v) => v + 1);
+    void loadHistory(historyPageRef.current);
+  };
+
+  const handleShared = ({ token, file }: ShareTarget) => {
+    setShareable((current) => (current?.token === token ? null : current));
+    setDownloadUrl((current) => (current === `/api/d/${token}` ? null : current));
+    setDownloadedFilename((current) => (current === file ? null : current));
+    refreshShares();
+  };
+
   // One round-trip: validates the URL, reads video info, and resolves the
   // preview stream URL. Runs when a (new) URL is pasted.
   const probeVideo = async (url: string) => {
@@ -315,16 +380,7 @@ export function useVideoEditor(
 
       setTitle(data.title || "");
       setHeights(data.heights || []);
-      // Heights come sorted high to low. Preselect the site default, or the
-      // closest one below it; a video with nothing that low gets its lowest.
-      const heights: number[] = data.heights || [];
-      const preferred =
-        defaultHeight === null
-          ? heights[0]
-          : (heights.find((h) => h <= defaultHeight) ?? heights.at(-1));
-      setSelectedHeight(
-        restoredHeight ?? (preferred ? String(preferred) : "best"),
-      );
+      setSelectedHeight(restoredHeight ?? preferredHeight(data.heights || []));
       setPreviewUrl(data.directUrl || "");
       // Only announce success once info + preview are actually ready.
       toast.success("Video loaded!");
@@ -342,7 +398,8 @@ export function useVideoEditor(
 
   const parsedLink = parseLink(videoUrl);
   const detectedPlatform = parsedLink?.platform ?? null;
-  const linkUnsupported = !!parsedLink && !parsedLink.platform && parsedLink.hasPath;
+  const showingUpload = uploadTitle !== null && videoUrl === uploadTitle;
+  const linkUnsupported = !showingUpload && !!parsedLink && !parsedLink.platform && parsedLink.hasPath;
 
   const getSeconds = (h: string, m: string, s: string) => {
     return (
@@ -389,6 +446,9 @@ export function useVideoEditor(
   const handleFilenameChange = (value: string) => {
     setCustomFilename(value);
   };
+
+  const signature = JSON.stringify([videoId, startH, startM, startS, endH, endM, endS, format, selectedHeight, filename]);
+  if (shareable && shareable.signature !== signature) setShareable(null);
 
 
   // Auto-pause
@@ -443,16 +503,31 @@ export function useVideoEditor(
     }
 
     setDownloadUrl(null);
+    setShareable(null);
+    const start = getformattedTime(startH, startM, startS);
+    const end = getformattedTime(endH, endM, endS);
+    const height = selectedHeight === "best" ? undefined : Number(selectedHeight);
     const data = await makeClip({
-      url: parsedLink?.url ?? videoUrl,
-      start: getformattedTime(startH, startM, startS),
-      end: getformattedTime(endH, endM, endS),
+      url: isUploadSource(videoId) ? videoId : (parsedLink?.url ?? videoUrl),
+      start,
+      end,
       filename: filename.trim() || `clip-${Date.now()}`,
-      height: selectedHeight === "best" ? undefined : Number(selectedHeight),
+      height,
       format,
     });
     if (data?.file) setDownloadedFilename(data.file);
     if (data?.downloadUrl) setDownloadUrl(data.downloadUrl);
+    if (canShare && format === "mp4" && data?.token && data.file) {
+      setShareable({
+        token: data.token,
+        file: data.file,
+        title: cleanTitle(previewUrl ? title : "") || clipTitle(data.name ?? data.file),
+        start,
+        end,
+        height: height || null,
+        signature,
+      });
+    }
   };
 
   const makeClip = async (clip: {
@@ -483,7 +558,7 @@ export function useVideoEditor(
           : `Clip ready: ${data.name}`,
         { id: toastId },
       );
-      return data as { file?: string; downloadUrl?: string };
+      return data as { file?: string; downloadUrl?: string; token?: string; name?: string };
     } catch (err: unknown) {
       toast.dismiss(toastId);
       setFailure({
@@ -533,6 +608,7 @@ export function useVideoEditor(
       // Don't leave the player or the share box pointing at a deleted file.
       if (downloadedFilename === link.file) setDownloadedFilename(null);
       if (downloadUrl === `/api/d/${link.token}`) setDownloadUrl(null);
+      setShareable((current) => (current?.token === link.token ? null : current));
       toast.success(`Deleted ${link.name}`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Delete failed");
@@ -569,6 +645,9 @@ export function useVideoEditor(
       loginOpen,
       failure,
       credits,
+      showingUpload,
+      shareable,
+      sharesVersion,
       time: {
         start: { h: startH, m: startM, s: startS },
         end: { h: endH, m: endM, s: endS },
@@ -607,6 +686,11 @@ export function useVideoEditor(
       handleInputFocus,
       syncCurrentTime,
       handlePlayer,
+      loadUpload,
+      uploadFailed,
+      loadUrl,
+      refreshShares,
+      handleShared,
     },
     contentRef,
   };

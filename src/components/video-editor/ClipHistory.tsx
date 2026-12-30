@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Download, History, MoreHorizontal, Pencil, Play, Scissors, Share2, Trash2 } from "lucide-react";
-import type { ShareTarget } from "@/components/video-editor/share-client";
+import { Copy, Download, History, Pencil, Play, Scissors, Share2, Trash2 } from "lucide-react";
+import { CloseFirstButton, CloseFirstItem, DetailDialog } from "@/components/config/DetailDialog";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { timeLeft, type ShareTarget } from "@/components/video-editor/share-client";
 import type { SharingOptions } from "@/lib/share-types";
 import {
     AlertDialog,
@@ -15,13 +17,6 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Pager } from "@/components/ui/pager";
 import { clipFormat, clipRange } from "@/lib/clip-text";
 import { clipTitle } from "@/lib/filenames";
@@ -58,6 +53,57 @@ function clipDetails(row: HistoryRow) {
     return `${clipTitle(row.name)}, ${clipRange(row).toLowerCase()}, ${clipFormat(row)}`;
 }
 
+const ROW_BUTTON = "w-full gap-1.5 px-1";
+function shortDay(value: string) {
+    return new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function dateTime(value: string) {
+    return new Date(value).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
+function movedShare(row: HistoryRow, sharing: SharingOptions | null) {
+    return sharing && !row.available ? row.share : null;
+}
+
+function canShareRow(row: HistoryRow, sharing: SharingOptions | null) {
+    return !!sharing && row.available && row.format === "mp4" && !row.share;
+}
+
+function shareTarget(row: HistoryRow): ShareTarget {
+    return {
+        token: row.token,
+        file: row.file,
+        title: cleanTitle(clipTitle(row.name)),
+        start: row.start,
+        end: row.end,
+        height: row.height,
+    };
+}
+
+function clipDescription(row: HistoryRow) {
+    return row.upload ? `Uploaded on ${shortDay(row.createdAt)}` : `Clipped from ${row.platform} on ${shortDay(row.createdAt)}`;
+}
+
+function clipGroups(row: HistoryRow, moved: HistoryRow["share"]) {
+    const file: [string, string][] = [
+        ["Range", clipRange(row)],
+        ["Format", clipFormat(row)],
+    ];
+    if (row.available) file.push(["Size", formatSize(row.size ?? 0)]);
+    const state: [string, string][] = row.available
+        ? [["Expires", `${dateTime(row.expiresAt)} (${formatRemaining(row.expiresAt)} left)`]]
+        : moved?.status === "ready"
+          ? [
+                ["Shared", moved.path],
+                ["Expires", moved.expiresAt ? `${dateTime(moved.expiresAt)} (${timeLeft(moved.expiresAt)})` : "Never"],
+            ]
+          : [["File", moved ? "Shared" : "Expired"]];
+    if (moved && moved.views > 0) state.push(["Views", String(moved.views)]);
+    if (row.fileDownloads > 0) state.push(["Downloads", String(row.fileDownloads)]);
+    return [file, state];
+}
+
 export function ClipHistory({
     history,
     credits,
@@ -74,6 +120,7 @@ export function ClipHistory({
 }: ClipHistoryProps) {
     const [again, setAgain] = useState<HistoryRow | null>(null);
     const [deleting, setDeleting] = useState<HistoryRow | null>(null);
+    const [detail, setDetail] = useState<HistoryRow | null>(null);
 
     if (history.total === 0) {
         return (
@@ -89,83 +136,69 @@ export function ClipHistory({
         <>
             <div data-tab-content key={history.page} className="divide-y-2 divide-border">
                 {history.rows.map((row) => {
-                    const moved = sharing && !row.available ? row.share : null;
+                    const moved = movedShare(row, sharing);
+                    const link = moved?.status === "ready" ? moved.path : null;
+                    const shareable = canShareRow(row, sharing);
+                    const clipAgain = (column: string) => (
+                        <Button variant="outline" size="sm" className={`${ROW_BUTTON} ${column}`} onClick={() => setAgain(row)}>
+                            <Scissors /> Clip again
+                        </Button>
+                    );
+                    const download = (variant: "default" | "outline", column: string) => (
+                        <a href={`/api/d/${row.token}`} download className={buttonVariants({ variant, size: "sm", className: `${ROW_BUTTON} ${column}` })}>
+                            <Download /> Download
+                        </a>
+                    );
                     return (
-                    <div key={row.token} className="py-4 text-sm first:pt-0">
-                        <p title={row.name} className="line-clamp-2 font-heading wrap-anywhere">{clipTitle(row.name)}</p>
-                        <div className="mt-1 flex flex-wrap gap-x-5 text-muted-foreground">
-                            <span>{clipRange(row)}</span>
-                            <span>{clipFormat(row)}</span>
-                            {row.available && <span>{formatSize(row.size ?? 0)}</span>}
-                        </div>
-                        <div className="mt-2 flex items-center gap-2">
-                            <span className="min-w-0 flex-1 text-muted-foreground">
-                                {row.available
-                                    ? `${formatRemaining(row.expiresAt)} left`
-                                    : moved
-                                      ? "Shared"
-                                      : new Date(row.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                            </span>
-                            {row.available ? (
-                                <>
-                                    <a href={`/api/d/${row.token}`} download className={buttonVariants({ variant: "outline", size: "sm" })}>
-                                        <Download /> Download
-                                    </a>
-                                    <DropdownMenu modal={false}>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button variant="outline" size="icon" className="size-9 flex-none" aria-label={`More actions for ${row.name}`}>
-                                                <MoreHorizontal />
+                        <div
+                            key={row.token}
+                            className="cursor-pointer py-4 text-sm first:pt-0"
+                            onClick={(event) => !(event.target as Element).closest("a, button") && setDetail(row)}
+                        >
+                            <p title={row.name}>
+                                <button
+                                    type="button"
+                                    className="rounded-base text-left font-heading hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                                    onClick={() => setDetail(row)}
+                                >
+                                    <span className="line-clamp-2 wrap-anywhere">{clipTitle(row.name)}</span>
+                                </button>
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-x-5 text-muted-foreground">
+                                <span>{clipRange(row)}</span>
+                                <span>{clipFormat(row)}</span>
+                                {row.available && <span>{formatSize(row.size ?? 0)}</span>}
+                                <span>
+                                    {row.available ? `${formatRemaining(row.expiresAt)} left` : moved ? "Shared" : shortDay(row.createdAt)}
+                                </span>
+                            </div>
+                            {(row.available || link || !row.upload) && (
+                                <div className="mt-2 grid grid-cols-2 gap-2">
+                                    {shareable ? (
+                                        <>
+                                            {download("outline", "")}
+                                            <Button size="sm" className={ROW_BUTTON} disabled={!sharing?.configured} onClick={() => onShare(shareTarget(row))}>
+                                                <Share2 /> Share
                                             </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
-                                            <DropdownMenuItem onSelect={() => onPreview(row.file)}><Play /> Preview</DropdownMenuItem>
-                                            <DropdownMenuItem onSelect={() => onCopy(`/api/d/${row.token}`)}><Copy /> Copy link</DropdownMenuItem>
-                                            {sharing && row.format === "mp4" && !row.share && (
-                                                <DropdownMenuItem
-                                                    disabled={!sharing.configured}
-                                                    onSelect={() => onShare({
-                                                        token: row.token,
-                                                        file: row.file,
-                                                        title: cleanTitle(clipTitle(row.name)),
-                                                        start: row.start,
-                                                        end: row.end,
-                                                        height: row.height,
-                                                    })}
-                                                >
-                                                    <Share2 /> Share
-                                                </DropdownMenuItem>
-                                            )}
-                                            {!row.upload && <DropdownMenuItem onSelect={() => setAgain(row)}><Scissors /> Clip again</DropdownMenuItem>}
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(row)}><Trash2 /> Delete</DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
-                                </>
-                            ) : moved?.status === "ready" ? (
-                                <>
-                                    <Button variant="outline" size="sm" onClick={() => onCopy(moved.path)}>
-                                        <Copy /> Copy link
-                                    </Button>
-                                    {!row.upload && (
-                                        <DropdownMenu modal={false}>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="outline" size="icon" className="size-9 flex-none" aria-label={`More actions for ${row.name}`}>
-                                                    <MoreHorizontal />
-                                                </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                                <DropdownMenuItem onSelect={() => setAgain(row)}><Scissors /> Clip again</DropdownMenuItem>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
+                                        </>
+                                    ) : row.available ? (
+                                        <>
+                                            {!row.upload && clipAgain("")}
+                                            {download("default", "col-start-2")}
+                                        </>
+                                    ) : link ? (
+                                        <>
+                                            {!row.upload && clipAgain("")}
+                                            <Button size="sm" className={`${ROW_BUTTON} col-start-2`} onClick={() => onCopy(link)}>
+                                                <Copy /> Copy link
+                                            </Button>
+                                        </>
+                                    ) : (
+                                        clipAgain("col-start-2")
                                     )}
-                                </>
-                            ) : !row.upload && (
-                                <Button variant="outline" size="sm" onClick={() => setAgain(row)}>
-                                    <Scissors /> Clip again
-                                </Button>
+                                </div>
                             )}
                         </div>
-                    </div>
                     );
                 })}
                 {history.pages > 1 && (
@@ -174,6 +207,20 @@ export function ClipHistory({
                     </div>
                 )}
             </div>
+
+            {detail && (
+                <ClipDetail
+                    key={detail.token}
+                    row={detail}
+                    sharing={sharing}
+                    onClose={() => setDetail(null)}
+                    onCopy={onCopy}
+                    onPreview={() => onPreview(detail.file)}
+                    onDelete={() => setDeleting(detail)}
+                    onClipAgain={() => setAgain(detail)}
+                    onShare={() => onShare(shareTarget(detail))}
+                />
+            )}
 
             <AlertDialog open={!!again} onOpenChange={(open) => !open && setAgain(null)}>
                 <AlertDialogContent>
@@ -227,5 +274,72 @@ export function ClipHistory({
                 </AlertDialogContent>
             </AlertDialog>
         </>
+    );
+}
+
+interface ClipDetailProps {
+    row: HistoryRow;
+    sharing: SharingOptions | null;
+    onClose: () => void;
+    onCopy: (url: string) => void;
+    onPreview: () => void;
+    onDelete: () => void;
+    onClipAgain: () => void;
+    onShare: () => void;
+}
+
+function ClipDetail({ row, sharing, onClose, onCopy, onPreview, onDelete, onClipAgain, onShare }: ClipDetailProps) {
+    const moved = movedShare(row, sharing);
+    const link = moved?.status === "ready" ? moved.path : null;
+    const shareable = canShareRow(row, sharing);
+    const clipAgainIsPrimary = !row.available && !link;
+    const download = (variant: "default" | "outline") => (
+        <a href={`/api/d/${row.token}`} download className={buttonVariants({ variant })}>
+            <Download /> Download
+        </a>
+    );
+
+    return (
+        <DetailDialog
+            title={clipTitle(row.name)}
+            description={clipDescription(row)}
+            groups={clipGroups(row, moved)}
+            onClose={onClose}
+            menu={row.available && (
+                <>
+                    <CloseFirstItem then={onPreview}><Play /> Preview</CloseFirstItem>
+                    <DropdownMenuItem onSelect={() => onCopy(`/api/d/${row.token}`)}><Copy /> Copy link</DropdownMenuItem>
+                    {shareable && !row.upload && <CloseFirstItem then={onClipAgain}><Scissors /> Clip again</CloseFirstItem>}
+                    <DropdownMenuSeparator />
+                    <CloseFirstItem variant="destructive" then={onDelete}><Trash2 /> Delete</CloseFirstItem>
+                </>
+            )}
+        >
+            {!row.upload && !clipAgainIsPrimary && !shareable && (
+                <CloseFirstButton variant="outline" then={onClipAgain}>
+                    <Scissors /> Clip again
+                </CloseFirstButton>
+            )}
+            {shareable ? (
+                <>
+                    {download("outline")}
+                    <CloseFirstButton disabled={!sharing?.configured} then={onShare}>
+                        <Share2 /> Share
+                    </CloseFirstButton>
+                </>
+            ) : row.available ? (
+                download("default")
+            ) : link ? (
+                <Button onClick={() => onCopy(link)}>
+                    <Copy /> Copy link
+                </Button>
+            ) : (
+                !row.upload && (
+                    <CloseFirstButton then={onClipAgain}>
+                        <Scissors /> Clip again
+                    </CloseFirstButton>
+                )
+            )}
+        </DetailDialog>
     );
 }

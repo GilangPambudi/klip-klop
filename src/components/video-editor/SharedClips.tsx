@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy, Download, ExternalLink, MoreHorizontal, Pencil, Share2, Trash2 } from "lucide-react";
+import { Copy, Download, ExternalLink, Pencil, Share2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { CloseFirstItem, DetailDialog } from "@/components/config/DetailDialog";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -14,13 +16,6 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Pager } from "@/components/ui/pager";
 import {
     canSubmit,
@@ -43,6 +38,7 @@ import {
 } from "@/components/video-editor/share-client";
 import { MESSAGES } from "@/lib/share-rules";
 import type { SharePage, ShareRow, StorageState } from "@/lib/share-types";
+import { cn } from "@/lib/utils";
 
 interface SharedClipsProps {
     version: number;
@@ -63,6 +59,7 @@ export function SharedClips({ version, onChanged, onCopy }: SharedClipsProps) {
     const [storage, setStorage] = useState<StorageState | null>(null);
     const [editing, setEditing] = useState<ShareRow | null>(null);
     const [deleting, setDeleting] = useState<ShareRow | null>(null);
+    const [detail, setDetail] = useState<ShareRow | null>(null);
 
     useEffect(() => {
         let live = true;
@@ -132,7 +129,7 @@ export function SharedClips({ version, onChanged, onCopy }: SharedClipsProps) {
             ) : (
                 <div data-tab-content key={list.page} className="divide-y-2 divide-border">
                     {list.rows.map((row) => (
-                        <SharedRow key={row.id} row={row} onCopy={onCopy} onEdit={setEditing} onDelete={setDeleting} />
+                        <SharedRow key={row.id} row={row} onCopy={onCopy} onOpen={setDetail} />
                     ))}
                     {list.pages > 1 && (
                         <div className="pt-4">
@@ -140,6 +137,17 @@ export function SharedClips({ version, onChanged, onCopy }: SharedClipsProps) {
                         </div>
                     )}
                 </div>
+            )}
+
+            {detail && (
+                <SharedDetail
+                    key={detail.id}
+                    row={detail}
+                    onClose={() => setDetail(null)}
+                    onCopy={onCopy}
+                    onEdit={() => setEditing(detail)}
+                    onDelete={() => setDeleting(detail)}
+                />
             )}
 
             <EditDialog share={editing} onClose={() => setEditing(null)} onSaved={onChanged} />
@@ -164,28 +172,36 @@ export function SharedClips({ version, onChanged, onCopy }: SharedClipsProps) {
     );
 }
 
+const ROW_BUTTON = "w-full gap-1.5 px-1";
 interface SharedRowProps {
     row: ShareRow;
     onCopy: (url: string) => void;
-    onEdit: (row: ShareRow) => void;
-    onDelete: (row: ShareRow) => void;
+    onOpen: (row: ShareRow) => void;
 }
 
-function SharedRow({ row, onCopy, onEdit, onDelete }: SharedRowProps) {
+function SharedRow({ row, onCopy, onOpen }: SharedRowProps) {
     const ready = row.status === "ready";
     const ended = row.status === "ended";
     const missing = row.status === "missing";
+    const opens = ready || missing;
     const endDate = row.endedAt ?? row.expiresAt;
 
     return (
-        <div className="py-4 text-sm first:pt-0">
-            <p className="line-clamp-2 font-heading wrap-anywhere">
-                {ready ? (
-                    <a href={row.path} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                        {row.title}
-                    </a>
+        <div
+            className={cn("py-4 text-sm first:pt-0", opens && "cursor-pointer")}
+            onClick={(event) => opens && !(event.target as Element).closest("a, button") && onOpen(row)}
+        >
+            <p title={row.title}>
+                {opens ? (
+                    <button
+                        type="button"
+                        className="rounded-base text-left font-heading hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                        onClick={() => onOpen(row)}
+                    >
+                        <span className="line-clamp-2 wrap-anywhere">{row.title}</span>
+                    </button>
                 ) : (
-                    row.title
+                    <span className="line-clamp-2 font-heading wrap-anywhere">{row.title}</span>
                 )}
             </p>
             <div className="mt-1 flex flex-wrap gap-x-5 text-muted-foreground">
@@ -201,40 +217,77 @@ function SharedRow({ row, onCopy, onEdit, onDelete }: SharedRowProps) {
                     </>
                 )}
             </div>
-            {(ready || missing) && (
-                <div className="mt-2 flex items-center justify-end gap-2">
-                    {ready && (
-                        <Button variant="secondary" size="sm" onClick={() => onCopy(row.path)}>
-                            <Copy /> Copy link
-                        </Button>
+            {ready && (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                    {row.allowDownload && (
+                        <a href={`${row.path}/video?download`} download className={buttonVariants({ variant: "outline", size: "sm", className: ROW_BUTTON })}>
+                            <Download /> Download
+                        </a>
                     )}
-                    <DropdownMenu modal={false}>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="outline" size="icon" className="size-9 flex-none" aria-label={`More actions for ${row.title}`}>
-                                <MoreHorizontal />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            {ready && (
-                                <>
-                                    <DropdownMenuItem asChild>
-                                        <a href={row.path} target="_blank" rel="noopener noreferrer"><ExternalLink /> Open</a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onSelect={() => onEdit(row)}><Pencil /> Edit</DropdownMenuItem>
-                                    {row.allowDownload && (
-                                        <DropdownMenuItem asChild>
-                                            <a href={`${row.path}/video?download`} download><Download /> Download</a>
-                                        </DropdownMenuItem>
-                                    )}
-                                    <DropdownMenuSeparator />
-                                </>
-                            )}
-                            <DropdownMenuItem variant="destructive" onSelect={() => onDelete(row)}><Trash2 /> Delete</DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    <Button size="sm" className={`${ROW_BUTTON} col-start-2`} onClick={() => onCopy(row.path)}>
+                        <Copy /> Copy link
+                    </Button>
                 </div>
             )}
         </div>
+    );
+}
+
+interface SharedDetailProps {
+    row: ShareRow;
+    onClose: () => void;
+    onCopy: (url: string) => void;
+    onEdit: () => void;
+    onDelete: () => void;
+}
+
+function SharedDetail({ row, onClose, onCopy, onEdit, onDelete }: SharedDetailProps) {
+    const ready = row.status === "ready";
+    const file: [string, string][] = [["Size", formatSize(row.size)]];
+    if (row.width > 0) file.push(["Resolution", `${row.width} × ${row.height}`]);
+    file.push(["Link", row.path]);
+    const state: [string, string][] = ready
+        ? [
+              ["Expires", row.expiresAt ? `${shortDate(row.expiresAt)} (${timeLeft(row.expiresAt)})` : "Never"],
+              ["Views", String(row.views)],
+              ["Download", row.allowDownload ? "Allowed" : "Off"],
+          ]
+        : [["File", "Missing"]];
+
+    return (
+        <DetailDialog
+            title={row.title}
+            description={`Shared on ${shortDate(row.createdAt)}`}
+            groups={[file, state]}
+            onClose={onClose}
+            menu={
+                <>
+                    {ready && (
+                        <>
+                            <DropdownMenuItem asChild>
+                                <a href={row.path} target="_blank" rel="noopener noreferrer"><ExternalLink /> Open watch page</a>
+                            </DropdownMenuItem>
+                            <CloseFirstItem then={onEdit}><Pencil /> Edit</CloseFirstItem>
+                            <DropdownMenuSeparator />
+                        </>
+                    )}
+                    <CloseFirstItem variant="destructive" then={onDelete}><Trash2 /> Delete</CloseFirstItem>
+                </>
+            }
+        >
+            {ready && (
+                <>
+                    {row.allowDownload && (
+                        <a href={`${row.path}/video?download`} download className={buttonVariants({ variant: "outline" })}>
+                            <Download /> Download
+                        </a>
+                    )}
+                    <Button onClick={() => onCopy(row.path)}>
+                        <Copy /> Copy link
+                    </Button>
+                </>
+            )}
+        </DetailDialog>
     );
 }
 

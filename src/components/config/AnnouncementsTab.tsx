@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Megaphone, Power } from "lucide-react";
+import { Megaphone } from "lucide-react";
 import { toast } from "sonner";
 import {
     AlertDialog,
@@ -12,11 +12,11 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { DataTable, type DataColumn } from "@/components/config/DataTable";
 import { DetailDialog } from "@/components/config/DetailDialog";
@@ -52,7 +52,8 @@ export function AnnouncementsTab({ users, onCredited, onFail }: AnnouncementsTab
     const [form, setForm] = useState(EMPTY);
     const [busy, setBusy] = useState(false);
     const [confirming, setConfirming] = useState(false);
-    const [opened, setOpened] = useState<AnnouncementRow | null>(null);
+    const [openedId, setOpenedId] = useState<number | null>(null);
+    const opened = list?.rows.find((row) => row.id === openedId);
 
     useEffect(() => {
         send<AnnouncementList>("/api/admin/announcements", "GET")
@@ -114,6 +115,13 @@ export function AnnouncementsTab({ users, onCredited, onFail }: AnnouncementsTab
         }
     };
 
+    const statusControl = (row: AnnouncementRow) =>
+        statusOf(row) === "Ended" ? (
+            <span className="lg:inline-block lg:align-middle lg:leading-6">Ended</span>
+        ) : (
+            <Switch className="align-middle" checked={row.active} disabled={busy} onCheckedChange={() => void toggle(row)} aria-label={`${row.title} on`} />
+        );
+
     const columns: DataColumn<AnnouncementRow>[] = [
         {
             id: "title",
@@ -142,9 +150,7 @@ export function AnnouncementsTab({ users, onCredited, onFail }: AnnouncementsTab
             header: "Status",
             accessorFn: statusOf,
             sortFn: "text",
-            cell: ({ row: { original } }) => (
-                <Badge variant={statusOf(original) === "On" ? "default" : "outline"} className="min-w-16">{statusOf(original)}</Badge>
-            ),
+            cell: ({ row: { original } }) => statusControl(original),
         },
         {
             id: "createdAt",
@@ -152,19 +158,6 @@ export function AnnouncementsTab({ users, onCredited, onFail }: AnnouncementsTab
             accessorFn: (row) => row.createdAt,
             sortFn: "basic",
             cell: ({ row: { original } }) => formatShortDate(original.createdAt),
-        },
-        {
-            id: "actions",
-            header: "",
-            enableSorting: false,
-            cell: ({ row: { original } }) =>
-                statusOf(original) !== "Ended" && (
-                    <div className="flex justify-end">
-                        <Button variant="outline" size="sm" className="min-w-30" disabled={busy} onClick={() => void toggle(original)}>
-                            <Power /> {original.active ? "Turn off" : "Turn on"}
-                        </Button>
-                    </div>
-                ),
         },
     ];
 
@@ -217,7 +210,7 @@ export function AnnouncementsTab({ users, onCredited, onFail }: AnnouncementsTab
                     rowId={(row) => String(row.id)}
                     initialSort={[{ id: "createdAt", desc: true }]}
                     empty="No announcements yet."
-                    onOpen={setOpened}
+                    onOpen={(row) => setOpenedId(row.id)}
                 />
             ) : (
                 <p className={loadError ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
@@ -229,13 +222,13 @@ export function AnnouncementsTab({ users, onCredited, onFail }: AnnouncementsTab
                 <DetailDialog
                     title={opened.title}
                     description={`Sent to ${opened.userId === null ? "everyone" : opened.userName || opened.userId} on ${formatDate(opened.createdAt)}`}
-                    onClose={() => setOpened(null)}
+                    onClose={() => setOpenedId(null)}
                     groups={[
                         opened.body ? [["Message", opened.body]] : [],
                         [
                             ...(opened.credits > 0 ? [["Bonus", `+${plural(opened.credits, "credit")}`] as [string, string]] : []),
                             ["Read by", plural(opened.reads, "user")],
-                            ["Status", statusOf(opened)],
+                            ["Status", statusControl(opened)],
                             [statusOf(opened) === "Ended" ? "Ended" : "Until", opened.expiresAt ? formatDate(opened.expiresAt) : "Turned off by hand"],
                         ],
                     ]}

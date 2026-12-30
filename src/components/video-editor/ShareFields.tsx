@@ -96,9 +96,10 @@ interface ShareFieldsProps {
     onChange: (changes: Partial<ShareValues>) => void;
     errors: FieldErrors;
     current?: string | null;
+    currentCode?: string;
 }
 
-export function ShareFields({ values, onChange, errors, current }: ShareFieldsProps) {
+export function ShareFields({ values, onChange, errors, current, currentCode }: ShareFieldsProps) {
     const request = useShareRequest();
     const hasCurrent = current !== undefined;
 
@@ -158,7 +159,13 @@ export function ShareFields({ values, onChange, errors, current }: ShareFieldsPr
                         <RefreshCw />
                     </Button>
                 </div>
-                <FieldError message={errors.code} />
+                {errors.code ? (
+                    <FieldError message={errors.code} />
+                ) : (
+                    currentCode !== undefined && values.code !== currentCode && (
+                        <p className="text-sm text-muted-foreground animate-in fade-in-0">The old link keeps working.</p>
+                    )
+                )}
             </div>
 
             <div className="space-y-2">

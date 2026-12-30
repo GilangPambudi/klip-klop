@@ -188,7 +188,10 @@ function SharedRow({ row, onCopy, onOpen }: SharedRowProps) {
 
     return (
         <div
-            className={cn("py-4 text-sm first:pt-0", opens && "cursor-pointer")}
+            className={cn(
+                "-mx-1.5 px-1.5 py-4 text-sm first:-mt-2 first:pt-2",
+                opens && "cursor-pointer transition-colors hover:bg-secondary-background",
+            )}
             onClick={(event) => opens && !(event.target as Element).closest("a, button") && onOpen(row)}
         >
             <p title={row.title}>
@@ -357,6 +360,7 @@ function EditForm({ share, onClose, onSaved }: { share: ShareRow; onClose: () =>
             <ShareFields
                 values={values}
                 current={share.expiresAt}
+                currentCode={share.code}
                 errors={errors}
                 onChange={(changes) => {
                     setServerErrors({});

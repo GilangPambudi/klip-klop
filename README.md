@@ -29,7 +29,7 @@ Paste a link, set a start and an end, and clip just that part as a video or as a
 - **Private history**: each account sees only its own clips. Expired ones stay listed.
 - **Clip again**: make exactly the same clip again for a credit, or open its settings in the editor first.
 - **Temporary download links**: every clip gets a download link that works until the file expires.
-- **Watch links**: accounts that are allowed to can share a finished MP4 clip as `/v/<code>`, a public page that Discord can play in place. The code is random or your own.
+- **Watch links**: accounts that are allowed to can share a finished MP4 clip as `/v/<code>`, a public page that Discord can play in place. The code is random or your own. Change it later and the old link keeps working.
 - **Your own storage**: shared clips are kept on your own device through [Protol](https://github.com/GilangPambudi/protol), not on the server. You choose how long each one lives: a day, a week, a month, a custom time or forever.
 - **Upload**: accounts that can share can also upload a video file and clip it in the same editor, or share it whole right away.
 - **Announcements**: admins can message everyone or one user, with bonus credits if they like.

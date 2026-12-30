@@ -125,6 +125,17 @@ export const shares = mysqlTable(
   ],
 );
 
+export const shareOldCodes = mysqlTable(
+  "share_old_codes",
+  {
+    code: varchar("code", { length: 40 }).primaryKey(),
+    shareId: bigint("share_id", { mode: "number" })
+      .notNull()
+      .references(() => shares.id, { onDelete: "cascade" }),
+  },
+  (table) => [index("share_old_codes_share_idx").on(table.shareId)],
+);
+
 export const shareViews = mysqlTable(
   "share_views",
   {

@@ -137,7 +137,7 @@ A native `<video>` with custom controls (layout borrowed from clipscutter.com). 
 
 ## Watch page
 
-`/v/<code>` is for people without an account: the logo, the player, the title, who shared it, the facts, then Download (`default`) and Copy link (`outline`). No editor header and no footer. The player takes the shape of the video, and a portrait one is at most 80% of the screen high. When storage is offline the thumbnail stays, with a message and Try again.
+`/v/<code>` is for people without an account: the logo, the player, the title, who shared it, the facts, then Copy link (`outline`) and Download (`default`), the same width. No editor header and no footer. The player is a black box as wide as the page and at most 80% of the screen high, with the video in the middle, so a portrait video lines up with the title and the buttons. When storage is offline the thumbnail stays, with a message and Try again.
 
 ## Layout
 

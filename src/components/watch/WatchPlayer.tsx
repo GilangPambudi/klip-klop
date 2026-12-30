@@ -124,7 +124,6 @@ export function WatchPlayer({ src, poster, title, width, height, durationMs, mis
         event.preventDefault();
     };
 
-    const portrait = height > width;
     const showPlay = status === "ready" || (status === "playing" && paused);
     const progress = duration > 0 ? `${Math.min(100, (time / duration) * 100)}%` : "0%";
 
@@ -135,11 +134,8 @@ export function WatchPlayer({ src, poster, title, width, height, durationMs, mis
             role="group"
             aria-label={`Video player: ${title}`}
             onKeyDown={onKeyDown}
-            style={{
-                aspectRatio: `${width} / ${height}`,
-                ...(portrait && !fullscreen && { width: `min(100%, calc(80dvh * ${width / height}))` }),
-            }}
-            className="relative mx-auto w-full overflow-hidden rounded-base bg-black text-white select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            style={{ aspectRatio: `${width} / ${height}`, ...(!fullscreen && { maxHeight: "80dvh" }) }}
+            className="relative w-full overflow-hidden rounded-base bg-black text-white select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
             <video
                 ref={videoRef}

@@ -40,7 +40,7 @@ Paste a link, set a start and an end, and clip just that part as a video or as a
 1. **Probe.** The server runs yt-dlp on the link to read the video's details and save a small preview, so you can pick a range in the built-in player.
 2. **Clip.** On Clip, yt-dlp fetches only the requested section (`--download-sections`) and ffmpeg converts it to the format you chose.
 3. **Download.** The file is stored with an expiry time (`retention_hours` in the `config` table) and served through a download link that stops working when the file expires.
-4. **Share.** Sharing a clip makes sure it is a web-ready H.264 MP4, makes a thumbnail, sends the file to Protol over the tailnet, checks its SHA-256 and only then deletes it from the server. The watch page streams the video from the device on every play, with range requests, so the device is never opened to the internet. When the device is offline the page still opens, with the thumbnail and a message.
+4. **Share.** Sharing a clip makes sure it is a web-ready H.264 MP4, makes a thumbnail, sends the file to Protol over the tailnet, checks its SHA-256 and only then deletes it from the server. The watch page streams the video from the device on every play, with range requests, so the device is never opened to the internet. Discord gives a link about 10 seconds and downloads the whole video in that time just to measure it, so its link crawler gets a one-second clip made from the thumbnail; playback in Discord still streams the real video. When the device is offline the page still opens, with the thumbnail and a message.
 5. **Account.** Sign-in, credits and download history live in MySQL or MariaDB through Drizzle ORM.
 
 ## Installation

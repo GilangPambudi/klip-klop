@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { liveShare } from "@/lib/db/shares";
+import { rangedFile } from "@/lib/file-response";
 import { sanitizeFilename } from "@/lib/filenames";
 import { gate } from "@/lib/gate";
-import { markFound, markMissing } from "@/lib/shares";
+import { markFound, markMissing, previewClip } from "@/lib/shares";
 import { StorageError, storageRead } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ code
   const download = req.nextUrl.searchParams.has("download");
   if (download && !share.allowDownload) {
     return new NextResponse("Downloads are off for this clip", { status: 403 });
+  }
+
+  if (!download && !req.headers.has("range") && /discordbot/i.test(req.headers.get("user-agent") ?? "")) {
+    const clip = await previewClip(share);
+    if (clip) {
+      return rangedFile(clip, null, { "Content-Type": "video/mp4", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+    }
   }
 
   const wanted: Record<string, string> = {};

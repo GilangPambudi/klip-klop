@@ -223,7 +223,7 @@ An account is created the first time someone logs in.
 
 Run `npm run db:migrate` again whenever the `drizzle/` folder has new files.
 
-The version lives in `package.json` and shows at the bottom of the page. Raise it there with every release.
+The version lives in `package.json` and shows in the Profile dialog and at the bottom of `/config`. Raise it there with every release.
 
 ## Development
 

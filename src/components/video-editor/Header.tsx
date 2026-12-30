@@ -1,7 +1,8 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import { ClipboardPaste, Link, LogIn, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Uploading } from "@/components/video-editor/useUpload";
+import { UploadDialog } from "@/components/video-editor/UploadDialog";
 import { UserMenu, type SessionUser } from "@/components/video-editor/UserMenu";
 import { Logo } from "@/components/Logo";
 import { Card, CardContent } from "@/components/ui/card";
@@ -35,6 +36,7 @@ interface HeaderProps {
 export interface SourceTools {
     showingUpload: boolean;
     uploading: Uploading | null;
+    uploadMaxMb: number;
     onLoad: () => void;
     onUpload: (file: File) => void;
     onCancelUpload: () => void;
@@ -42,14 +44,12 @@ export interface SourceTools {
 
 const supportedNames = PLATFORMS.map((p) => p.label).join(", ");
 
-const UPLOAD_TYPES = "video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.webm,.mkv";
-
 const inputButton = "absolute top-0.5 right-0.5 border-0 bg-transparent shadow-none hover:translate-x-0 hover:translate-y-0";
 
 export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoice, detectedPlatform, linkUnsupported, onInputFocus, authEnabled, user, credits, onLogin, announcements, source }: HeaderProps) {
     const placeholder = platformChoice === "auto" ? "Paste a video link" : `Paste a ${platformLabel(platformChoice)} link`;
     const inputRef = useRef<HTMLInputElement>(null);
-    const fileRef = useRef<HTMLInputElement>(null);
+    const [uploadOpen, setUploadOpen] = useState(false);
     const canLoad = !!source && !!videoUrl && !source.showingUpload;
 
     const paste = async () => {
@@ -118,22 +118,9 @@ export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoic
                                 ))}
                             </div>
                             {source && (
-                                <>
-                                    <Button variant="outline" size="icon" className="flex-none" title="Upload a video" aria-label="Upload a video" onClick={() => fileRef.current?.click()}>
-                                        <Upload />
-                                    </Button>
-                                    <input
-                                        ref={fileRef}
-                                        type="file"
-                                        accept={UPLOAD_TYPES}
-                                        className="hidden"
-                                        onChange={(e) => {
-                                            const file = e.target.files?.[0];
-                                            e.target.value = "";
-                                            if (file) source.onUpload(file);
-                                        }}
-                                    />
-                                </>
+                                <Button variant="outline" size="icon" className="flex-none" title="Upload a video" aria-label="Upload a video" onClick={() => setUploadOpen(true)}>
+                                    <Upload />
+                                </Button>
                             )}
                         </>
                     )}
@@ -160,6 +147,7 @@ export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoic
                     ))}
                 </div>
             </CardContent>
+            {source && <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} maxMb={source.uploadMaxMb} onUpload={source.onUpload} />}
         </Card>
     );
 }

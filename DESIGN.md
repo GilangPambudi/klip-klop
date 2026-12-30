@@ -4,7 +4,7 @@ Klip-Klop is a single-screen tool: paste a URL, watch, set a range, clip. The de
 
 ## Identity
 
-- **Mono is the identity.** `mono-light` is the default theme, and `mono-dark` is its pair. Flat surfaces, 2px borders, no shadows, IBM Plex Mono everywhere.
+- **Mono is the identity.** `mono-light` is the default theme, and `mono-dark` is its pair. Flat surfaces, 2px borders, no shadows, IBM Plex Mono everywhere. The font variables sit on `<html>`, next to the theme class; on `<body>` the theme falls back to the device's own mono font, which also sits off centre next to icons.
 - **Neon is a skin.** `neon-light` and `neon-dark` stay available in the theme picker, but new UI is designed in mono first and then checked in neon. Never design neon-only.
 - **Logo: Trim Brackets, ink tile (M1).** A solid tile with `[ ▶ ]` cut out of it. In the app header it uses `fill-foreground` for the tile and `stroke-background` / `fill-background` for the glyph, so it inverts with the theme. The favicon (`src/app/icon.svg`) is fixed at `#1a1c1c` and white.
 
@@ -56,13 +56,15 @@ Variants follow shadcn (`src/components/ui/button.tsx`). Pick by meaning, never 
 | Variant | Use |
 | --- | --- |
 | `default` | The one main action of a page, a dialog or a settings box: Clip, Save, Add, Replace, Try again |
-| `secondary` | The most used action of a row or card: Test, Credits, Download, Preview |
-| `outline` | Everything next to it: Copy link, Turn on/off, Cancel, icon buttons, the menu button |
-| `destructive` | Deletes or shuts something off: Delete, Ban |
+| `outline` | Everything next to it, and buttons that repeat down a table: Test, Credits, Preview, Cancel, icon buttons, the menu button |
+| `secondary` | Looks the same as `outline`. Never count on it to stand out |
+| `destructive` | Confirms something dangerous: Delete, Ban, Turn on maintenance |
 
 - **Every page, dialog and settings box with an action has one `default` button.** Save is always `default`. With nothing to save it is faded and disabled, never turned into `outline`. Links to another page, such as Editor, stay `outline` when they are not the main action.
 - **Every settings box saves on its own.** Save sits at the bottom right, the last button in its row, with Test and the like to its left. It sends only what changed in that box.
 - **At most 3 buttons per row or card**, the menu button included. Keep the ones used most; the rest goes in a `⋯` menu (`DropdownMenu`).
+- **History and Shared rows in the editor have at most two buttons, always the same width** (`grid-cols-2`, `size="sm"`), and no `⋯` menu. The `default` one sits in the right column, `outline` in the left. A lone button stays in the right column at the same width. Clip again on a row without a file is `outline`, because it costs a credit. Buttons in these dialogs share one width too.
+- **On or off is one `Switch`.** It shows the state and changes it. Never an On/Off badge next to a Turn on/Turn off button. Its `aria-label` names the row. A change that needs a question asks first, and the switch moves only after the answer; maintenance asks only when turning on.
 - **No grey buttons.** `secondary` looks exactly like `outline`: `secondary-background`, a thin `border`, and a `foreground` border on hover. Only `default` (black in `mono-light`, white in `mono-dark`, blue in neon) and `destructive` (red) are filled.
 - Danger actions sit last in the menu, after a separator, in red, and always ask first in an `AlertDialog`. So do admin and unlimited changes, in both directions.
 
@@ -71,10 +73,10 @@ Variants follow shadcn (`src/components/ui/button.tsx`). Pick by meaning, never 
 Lists of records are tables from `lg` up and cards below it, from the same markup (`src/components/ui/table.tsx`). `TableCell` takes a `label` that shows on the card only.
 
 - **One value per column.** Never stack a second line in a cell or join values with a dot. Add a column instead.
-- **Only the columns that matter**, about five. Clicking a row (or Enter on it) opens a `DetailDialog` with everything else: IDs, IPs, links, test results.
+- **Only the columns that matter**, about five. Clicking a row (or Enter on it) opens a `DetailDialog` with everything else: IDs, IPs, links, test results, and every action of the row: switches as values, the rest in the footer. The `⋯` menu on the row offers the same actions.
 - **Never cramped.** Table cells do not wrap; a table that is still too wide scrolls sideways, without a visible scrollbar. No frozen columns. A very long name is cut with an ellipsis and shown in full in the dialog.
 - Headers and values line up on the left, with the same padding.
-- **Same width down a column.** A badge or button whose label changes from row to row (On / Off, Turn on / Turn off) gets a minimum width that just fits its longest label, never wider.
+- **Same width down a column.** A badge or button whose label changes from row to row (Banned / Admin) gets a minimum width that just fits its longest label, never wider.
 - **One text size.** Everything in a table is `text-sm`, badges included. No small print.
 - Column headers sort (`DataTable`); on cards a Sort by select does the same. 20 rows per page. The long clip log is paged, searched and sorted on the server.
 - State is a `Badge`, not a coloured name.
@@ -94,6 +96,7 @@ On phones every size is the screen minus 1rem on each side.
 
 - Tapping outside or pressing Esc closes every dialog, and counts as Cancel.
 - A dialog that only shows something has an X in the corner (`closeButton`) and no Close button at the bottom. The footer is for real actions, one of them primary. A dialog that asks something has Cancel and the action, without an X.
+- **The footer of a details dialog is one row, on phones too: a `⋯` menu and at most two buttons of equal width**, the `default` one last. Everything else goes in the menu. Never stack buttons or let them wrap onto a second row.
 - The line under the title says something useful ("Clipped by glost on Dec 26"), never the type of dialog ("Clip details").
 - Details are grouped, two or three rows a group, with a line between groups. Do not repeat what the title or that line already says, and leave out rows that say nothing.
 - Text is left-aligned, on phones too.
@@ -101,12 +104,13 @@ On phones every size is the screen minus 1rem on each side.
 
 ## Lists
 
-For a panel too narrow for a table (`HistoryPanel` on `/config`, `ClipHistory` in the editor):
+For a panel too narrow for a table (`HistoryPanel` on `/config`, `ClipHistory` and `SharedClips` in the editor):
 
 - Rows with a line between them. Never a stack of bordered cards.
 - Two lines a row: the title in bold on one line, then the facts in muted text, spaced apart, never joined with dots or commas.
 - Say only what differs. No "Expired" on every row, no "downloaded 0×": show a download button when the file exists, and a count when it is above 0.
-- No button that repeats on every row when the title itself can be the link. In the editor each row has one labelled action: Download, or Clip again once the file is gone. The rest sits in the ⋯ menu.
+- In the editor each row is the title, the facts (time left, date or view count included), then a two-column button grid: two equal-width buttons at most, the primary one on the right. History: Download and Share; Clip again and Download; Clip again and Copy link; or Clip again alone once the file is gone. Shared: Download and Copy link.
+- In the editor, clicking a row (or Enter on its title, which is a button) opens a `DetailDialog` with the facts, the same two buttons as the row, and the rest in the `⋯` menu. A shared clip that has ended or is still moving has nothing to open.
 - Titles come from `clipTitle`: no underscores, length, quality or extension.
 
 ## Scrollbars
@@ -168,7 +172,7 @@ Rules:
 - **Tight spacing.** Page padding `px-3 pt-3`, cards `p-3`, gaps `gap-3`; desktop keeps its larger values. Bottom padding `pb-20` leaves room for the sticky bar.
 - **Scroll areas never grow sideways.** Long filenames wrap instead of widening the card.
 - **Icon-only buttons need `aria-label`**: Open folder (mobile bar), Log in, the bell, the account avatar, the header theme button, and every `⋯` menu.
-- **History items**: the clip title, then range, format and size, then the time left with Download and a `⋯` menu (Preview, Copy link, Clip again, Delete). An expired clip stays listed with its date and one button, Clip again.
+- **History items**: the clip title, then range, format, size and time left, then two equal-width buttons, the primary one on the right. Tapping the row opens a dialog with the rest. An expired clip stays listed with its date and one button, Clip again, in the right column.
 - **Clip again** asks first: Clip now makes exactly the same clip for a credit, Open in editor loads the same link, times, format and quality and plays them without using a credit.
 
 ### `/config`
@@ -179,7 +183,7 @@ Rules:
 
 ### Announcements
 
-A dialog opens once per announcement, then the bell in the header reopens it. The admin form shows how many accounts get how many credits before anything is sent. An announcement is turned off, never deleted: its status is On, Off or Ended, and an ended one has no button.
+A dialog opens once per announcement, then the bell in the header reopens it. The admin form shows how many accounts get how many credits before anything is sent. An announcement is turned off, never deleted: its status is a switch, or the word Ended.
 
 ### Time inputs stay as three boxes
 

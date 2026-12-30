@@ -13,7 +13,7 @@ import {
 } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, MoreHorizontal, Pencil, Plus, Power, Trash2, Zap } from "lucide-react";
+import { GripVertical, MoreHorizontal, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import {
     AlertDialog,
@@ -36,7 +36,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { DetailDialog } from "@/components/config/DetailDialog";
+import { Switch } from "@/components/ui/switch";
+import { CloseFirstButton, CloseFirstItem, DetailDialog } from "@/components/config/DetailDialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fieldLabel } from "@/components/config/Section";
 import { send } from "@/components/config/send";
@@ -115,6 +116,9 @@ export function ProxiesTab({ proxies, onChange, onFail }: ProxiesTabProps) {
         if (saved) setDraft(null);
     };
 
+    const edit = (proxy: ProxyRow) =>
+        setDraft({ id: proxy.id, name: proxy.name, url: proxy.url, platforms: platformList(proxy.platforms) });
+
     const toggle = (proxy: ProxyRow) =>
         change("Could not update proxy", () => send(`/api/admin/proxies/${proxy.id}`, "PATCH", { enabled: !proxy.enabled }));
 
@@ -192,7 +196,7 @@ export function ProxiesTab({ proxies, onChange, onFail }: ProxiesTabProps) {
                                         onOpen={() => setOpenedId(proxy.id)}
                                         onTest={() => void test(proxy)}
                                         onToggle={() => void toggle(proxy)}
-                                        onEdit={() => setDraft({ id: proxy.id, name: proxy.name, url: proxy.url, platforms: platformList(proxy.platforms) })}
+                                        onEdit={() => edit(proxy)}
                                         onDelete={() => setDeleting(proxy)}
                                     />
                                 ))}
@@ -209,6 +213,7 @@ export function ProxiesTab({ proxies, onChange, onFail }: ProxiesTabProps) {
                     onClose={() => setOpenedId(null)}
                     groups={[
                         [
+                            ["On", <Switch key="on" checked={opened.enabled} disabled={busy} onCheckedChange={() => void toggle(opened)} aria-label={`${opened.name} on`} />],
                             ["Address", opened.url],
                             ["Used for", platformList(opened.platforms).map(platformLabel).join(", ")],
                         ],
@@ -219,7 +224,15 @@ export function ProxiesTab({ proxies, onChange, onFail }: ProxiesTabProps) {
                             ...(openedResult?.error ? [["Error", openedResult.error] as [string, string]] : []),
                         ],
                     ]}
+                    menu={
+                        <CloseFirstItem variant="destructive" then={() => setDeleting(opened)}>
+                            <Trash2 /> Delete
+                        </CloseFirstItem>
+                    }
                 >
+                    <CloseFirstButton variant="outline" then={() => edit(opened)}>
+                        <Pencil /> Edit
+                    </CloseFirstButton>
                     <Button disabled={openedTest === "running"} onClick={() => void test(opened)}>
                         <Zap /> {openedTest === "running" ? "Testing..." : "Test"}
                     </Button>
@@ -345,7 +358,7 @@ function SortableProxy({ proxy, number, result, busy, onOpen, onTest, onToggle, 
                 <span className="lg:block lg:max-w-36 lg:truncate xl:max-w-xs">{platformList(proxy.platforms).map(platformLabel).join(", ")}</span>
             </TableCell>
             <TableCell label="Status">
-                <Badge variant={proxy.enabled ? "default" : "outline"} className="min-w-12">{proxy.enabled ? "On" : "Off"}</Badge>
+                <Switch className="align-middle" checked={proxy.enabled} disabled={busy} onCheckedChange={onToggle} aria-label={`${proxy.name} on`} />
             </TableCell>
             <TableCell label="Last test">
                 {tested ? (
@@ -356,11 +369,8 @@ function SortableProxy({ proxy, number, result, busy, onOpen, onTest, onToggle, 
             </TableCell>
             <TableCell>
                 <div className="flex justify-end gap-2">
-                    <Button variant="secondary" size="sm" disabled={result === "running"} onClick={onTest}>
+                    <Button variant="outline" size="sm" disabled={result === "running"} onClick={onTest}>
                         <Zap /> Test
-                    </Button>
-                    <Button variant="outline" size="sm" className="min-w-30" disabled={busy} onClick={onToggle}>
-                        <Power /> {proxy.enabled ? "Turn off" : "Turn on"}
                     </Button>
                     <DropdownMenu modal={false}>
                         <DropdownMenuTrigger asChild>

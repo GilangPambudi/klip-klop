@@ -6,12 +6,22 @@ import { toast } from "sonner";
 import { ArrowLeft, Eye, EyeOff, Megaphone, Network, Power, Scissors, Settings2, ShieldBan, Upload, Users } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Version } from "@/components/Version";
-import { Badge } from "@/components/ui/badge";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorDialog, type Failure } from "@/components/video-editor/ErrorDialog";
@@ -69,6 +79,7 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
     const [ytBusy, setYtBusy] = useState(false);
     const [maintenance, setMaintenance] = useState(initialMaintenance);
     const [maintenanceBusy, setMaintenanceBusy] = useState(false);
+    const [askingMaintenance, setAskingMaintenance] = useState(false);
     const [proxies, setProxies] = useState(initialProxies);
     const [users, setUsers] = useState(initialUsers);
     const [blocked, setBlocked] = useState(initialBlocked);
@@ -160,6 +171,23 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
         <div className="flex flex-col gap-3">
             <ErrorDialog failure={failure} onClose={() => setFailure(null)} />
 
+            <AlertDialog open={askingMaintenance} onOpenChange={setAskingMaintenance}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Turn on maintenance?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Visitors see a maintenance page, and every load, clip and download is refused until you turn it off. Admin accounts keep working.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction className={buttonVariants({ variant: "destructive" })} onClick={() => void saveMaintenance(true)}>
+                            <Power /> Turn on
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
             <Card className="flex-none p-1">
                 <CardContent className="p-3 lg:p-5 flex items-center gap-3">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -179,7 +207,7 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
                 <Tabs defaultValue="settings">
                     <TabsList className="grid h-16 w-full grid-cols-6 lg:h-12">
                         {tabs.map(({ value, label, icon: Icon, count }) => (
-                            <TabsTrigger key={value} value={value} className="min-w-0 flex-col gap-1 border-x-0 px-0 text-xs tracking-tighter sm:text-sm sm:tracking-normal lg:flex-row lg:gap-1.5">
+                            <TabsTrigger key={value} value={value} className="min-w-0 flex-col gap-1 border-x-0 px-0 text-[0.6875rem] tracking-tighter sm:text-sm sm:tracking-normal lg:flex-row lg:gap-1.5">
                                 <Icon className="size-5 lg:size-4" />
                                 <span>
                                     {label}
@@ -191,23 +219,15 @@ export function ConfigPanel({ initialSettings, initialProxies, initialUsers, ini
 
                     <TabsContent value="settings" data-tab-content className={PANEL}>
                         <Section
-                            title={
-                                <span className="flex items-center gap-2.5">
-                                    Maintenance
-                                    <Badge variant={maintenance.on ? "destructive" : "outline"} className="min-w-12">{maintenance.on ? "On" : "Off"}</Badge>
-                                </span>
-                            }
+                            title="Maintenance"
                             hint="While it is on, visitors see a maintenance page and every load, clip and download is refused. Admin accounts keep working. Saves right away."
                             action={
-                                <Button
-                                    size="sm"
-                                    variant={maintenance.on ? "default" : "destructive"}
-                                    className="flex-none"
+                                <Switch
+                                    checked={maintenance.on}
                                     disabled={maintenanceBusy}
-                                    onClick={() => void saveMaintenance(!maintenance.on)}
-                                >
-                                    <Power /> {maintenance.on ? "Turn off" : "Turn on"}
-                                </Button>
+                                    onCheckedChange={(on) => (on ? setAskingMaintenance(true) : void saveMaintenance(false))}
+                                    aria-label="Maintenance on"
+                                />
                             }
                         >
                             <div className="flex flex-col gap-1.5">

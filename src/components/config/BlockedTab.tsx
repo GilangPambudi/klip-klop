@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DataTable, type DataColumn } from "@/components/config/DataTable";
-import { DetailDialog } from "@/components/config/DetailDialog";
+import { CloseFirstButton, DetailDialog } from "@/components/config/DetailDialog";
 import { formatDate, send } from "@/components/config/send";
 
 export interface BlockedRow {
@@ -26,7 +26,8 @@ export function BlockedTab({ blocked, onChange, onFail }: BlockedTabProps) {
     const [hours, setHours] = useState("24");
     const [reason, setReason] = useState("");
     const [busy, setBusy] = useState(false);
-    const [opened, setOpened] = useState<BlockedRow | null>(null);
+    const [openedIp, setOpenedIp] = useState<string | null>(null);
+    const opened = blocked.find((row) => row.ip === openedIp);
 
     const add = async () => {
         setBusy(true);
@@ -108,16 +109,20 @@ export function BlockedTab({ blocked, onChange, onFail }: BlockedTabProps) {
                 rowId={(row) => row.ip}
                 initialSort={[{ id: "expiresAt", desc: false }]}
                 empty="No IP is blocked."
-                onOpen={setOpened}
+                onOpen={(row) => setOpenedIp(row.ip)}
             />
 
             {opened && (
                 <DetailDialog
                     title={opened.ip}
                     description={`Blocked until ${formatDate(opened.expiresAt)}`}
-                    onClose={() => setOpened(null)}
+                    onClose={() => setOpenedIp(null)}
                     groups={opened.reason ? [[["Reason", opened.reason]]] : []}
-                />
+                >
+                    <CloseFirstButton then={() => void remove(opened)}>
+                        <LockOpen /> Unblock
+                    </CloseFirstButton>
+                </DetailDialog>
             )}
         </>
     );

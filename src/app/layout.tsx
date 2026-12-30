@@ -39,8 +39,8 @@ export default async function RootLayout({
   const { defaultTheme } = await getConfig();
 
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} ${mono.variable}`}>
+    <html lang="en" className={`${inter.variable} ${mono.variable}`} suppressHydrationWarning>
+      <body>
         <ThemeProvider
           attribute="class"
           themes={THEME_IDS}

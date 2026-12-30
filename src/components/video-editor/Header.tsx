@@ -64,7 +64,7 @@ export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoic
     return (
         <Card className="flex-none p-1">
             {/* Mobile: logo + buttons on row 1, URL wraps to row 2. Desktop: one row. */}
-            <CardContent className="p-3 lg:p-5 flex flex-wrap items-center gap-3 lg:flex-nowrap">
+            <CardContent className="p-3 lg:p-5 flex flex-wrap items-center gap-3 lg:flex-nowrap lg:gap-2">
                 <div className="flex items-center gap-2 flex-1 lg:flex-none">
                     <Logo />
                     <h3 className="font-bold text-base lg:text-lg">Klip-Klop</h3>                </div>

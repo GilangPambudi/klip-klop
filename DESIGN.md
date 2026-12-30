@@ -27,6 +27,20 @@ Shape: `rounded-base` (5px), `border-2`. Shadows and the press offset exist only
 
 The video surface is the one exception: it is `bg-black` **only while a video is playing**. Empty and loading states use `secondary-background` and `muted-foreground`.
 
+## Spacing
+
+Only Tailwind's scale (1 step = 4px), never a pixel value of your own.
+
+| Gap | Use |
+| --- | --- |
+| `gap-1.5` | A label and its field |
+| `gap-2` | Controls next to each other in one row: buttons, icon buttons, inputs. Also when they sit in different wrappers in the code, as in the editor header |
+| `gap-3` | Between blocks and cards, between labelled fields, between text and the control at the other end of a row, and between the buttons of a dialog footer |
+| `gap-4`, `gap-5` | The same as `gap-3`, where a form, a dialog or the desktop layout needs more room |
+
+- Gaps that look like one row must be equal. Check it by eye across wrappers, not wrapper by wrapper.
+- Fix a wrong gap by changing the gap. Never patch it with a negative margin.
+
 ## Words
 
 - **Clip** makes a new clip from a source video and uses a credit. It is the main action, with the scissors icon.

@@ -61,7 +61,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
     const site = process.env.AUTH_URL ?? "http://localhost:4200";
     const page = new URL(`/v/${share.code}`, site).href;
-    const video = new URL(`/v/${share.code}/video`, site).href;
+    const video = new URL(`/v/${share.code}/video.mp4`, site).href;
     const thumb = new URL(`/v/${share.code}/thumb.jpg`, site).href;
     const size = videoSize(share);
     const thumbWidth = Math.min(THUMB_MAX_WIDTH, size.width);

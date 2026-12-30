@@ -74,15 +74,15 @@ export function WatchClip({ code, title, width, height, durationMs, missing, all
                         </div>
                     </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 *:flex-1 sm:*:w-40 sm:*:flex-none">
+                    <Button variant={allowDownload ? "outline" : "default"} onClick={() => void copyLink()}>
+                        <Copy /> Copy link
+                    </Button>
                     {allowDownload && (
-                        <a href={`${base}/video?download`} className={buttonVariants({ className: "max-sm:flex-1" })}>
+                        <a href={`${base}/video?download`} className={buttonVariants()}>
                             <Download /> Download
                         </a>
                     )}
-                    <Button variant="outline" className="max-sm:flex-1" onClick={() => void copyLink()}>
-                        <Copy /> Copy link
-                    </Button>
                 </div>
             </div>
         </>

@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { DOWNLOAD_DIR } from "./downloader";
 import { expireLink, forgetLink, ownLink, recordUploadShare } from "./links";
-import { makeThumbnail, makeWebMp4, probeMedia } from "./media";
+import { makePreviewClip, makeThumbnail, makeWebMp4, probeMedia } from "./media";
 import { STOPPED_CANCELLED } from "./runtime";
 import { MESSAGES, uploadIdFrom } from "./share-rules";
 import type { ShareProgress, ShareStage } from "./share-types";
@@ -29,6 +29,29 @@ const JOB_TTL_MS = 60 * 60 * 1000;
 const SWEEP_MS = 10 * 60 * 1000;
 
 export const thumbPath = (key: string) => path.join(THUMB_DIR, `${path.basename(key)}.jpg`);
+const previewClipPath = (key: string) => path.join(THUMB_DIR, `${path.basename(key)}.mp4`);
+
+function forgetPreviews(key: string) {
+  fs.rmSync(thumbPath(key), { force: true });
+  fs.rmSync(previewClipPath(key), { force: true });
+}
+
+export async function previewClip({ storageKey, width, height }: Pick<Share, "storageKey" | "width" | "height">) {
+  const target = previewClipPath(storageKey);
+  if (fs.existsSync(target)) return target;
+  const image = thumbPath(storageKey);
+  if (!fs.existsSync(image)) return null;
+  const draft = `${target}.${crypto.randomUUID()}`;
+  try {
+    await makePreviewClip(image, draft, width, height);
+    fs.renameSync(draft, target);
+    return target;
+  } catch (error) {
+    fs.rmSync(draft, { force: true });
+    console.error("Could not make a link preview clip:", error);
+    return null;
+  }
+}
 
 interface Job {
   owner: string;
@@ -153,6 +176,7 @@ async function runShare(
     await makeWebMp4(filePath, ready, info, run);
     const final = (await probeMedia(ready, run)) ?? info;
     await makeThumbnail(ready, thumbPath(key), final.durationMs, run);
+    await previewClip({ storageKey: key, width: final.width, height: final.height });
 
     job.stage = "waiting";
     const turn = state.sending.then(async () => {
@@ -190,7 +214,7 @@ async function runShare(
     if (!job.abort.signal.aborted) console.error("Share failed:", error);
     job.error = describe(error);
     job.stage = "failed";
-    fs.rmSync(thumbPath(key), { force: true });
+    forgetPreviews(key);
     if (uploadRecord !== null) await forgetLink(uploadRecord).catch(() => {});
     await updateShare(id, { status: "failed", activeCode: null, purgePending: reachedStorage, endedAt: new Date() }).catch(
       (failure) => console.error("Could not record a failed share:", failure),
@@ -261,7 +285,7 @@ export async function editShare(share: Share, changes: ShareChanges) {
 
 export async function endShare(share: Share) {
   await updateShare(share.id, { status: "ended", activeCode: null, endedAt: new Date(), purgePending: true });
-  fs.rmSync(thumbPath(share.storageKey), { force: true });
+  forgetPreviews(share.storageKey);
   return purge(share);
 }
 

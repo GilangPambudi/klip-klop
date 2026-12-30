@@ -143,6 +143,7 @@ export interface UserChanges {
   unlimited?: boolean;
   banned?: boolean;
   admin?: boolean;
+  canShare?: boolean;
 }
 
 export async function listUsers() {

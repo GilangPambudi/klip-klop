@@ -30,7 +30,9 @@ The video surface is the one exception: it is `bg-black` **only while a video is
 ## Words
 
 - **Clip** makes a new clip from a source video and uses a credit. It is the main action, with the scissors icon.
-- **Download** fetches the file of a clip that already exists. It is free.
+- **Download** fetches the file of a clip that already exists. It is free. Its link is a **download link**.
+- **Share** moves a finished clip to storage and gives it a watch page. It is free, and only for accounts that may share. The result is a **shared clip** with a **watch link**.
+- After a clip is made, the main button turns from Clip into Share. There is never more than one main button.
 - Never use one word for the other, in buttons, toasts, errors or settings.
 
 ## Buttons
@@ -113,6 +115,10 @@ A native `<video>` with custom controls (layout borrowed from clipscutter.com). 
 - Bottom bar on a black-to-transparent gradient: play/pause, back 5s, stop, forward 5s, `current / duration`, then mute and fullscreen on the right. White icons on black in every theme.
 - Progress bar: played part in white, the Start/End trim range as a lighter band with tick marks at both ends. Only the source preview shows the range; a finished download is already the clip.
 
+## Watch page
+
+`/v/<code>` is for people without an account: the logo, the player, the title, who shared it, the facts, then Download (`default`) and Copy link (`outline`). No editor header and no footer. The player takes the shape of the video, and a portrait one is at most 80% of the screen high. When storage is offline the thumbnail stays, with a message and Try again.
+
 ## Layout
 
 One breakpoint carries the layout: **`lg` (1024px)**. The JS that scrolls the player into view after a URL is pasted uses the same line (`max-width: 1023px`). Keep both in sync.
@@ -135,7 +141,7 @@ Top to bottom, in one page scroll:
 1. **Header**: logo, name, then 40px square tiles: platform, the announcement bell (only when there is something to read, a red dot when unread), and the account avatar (opens a menu with Profile and Log out), or a Log in icon button when signed out. The version sits at the very bottom of the page, centred, in the editor and on `/config`. The theme picker lives in the Profile dialog; only the local launcher, which has no accounts, keeps an icon-only theme button here.
 2. **URL input**, full width, its own row. Placeholders and select values must fit on one line at 360px; longer ones end in an ellipsis, never a second line.
 3. **Player**, 16:9, full width.
-4. **Tabs**: Controls | History.
+4. **Tabs**: Controls | History, plus Shared for accounts that may share.
 5. **Controls tab**: hint, Start, End (label left, three boxes right), Filename on its own full row, then Format and Quality side by side (both values are short). Quality lists resolutions for MP4 and is a fixed "Best" for audio formats.
 6. **Sticky action bar** fixed to the bottom of the viewport, Controls tab only: Open folder (icon), Preview (`secondary`, icon + label), Clip (`default`, icon + label + credits left, fills the rest). Pad the scroll content so the bar never covers the last field.
 

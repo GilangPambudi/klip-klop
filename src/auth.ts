@@ -4,6 +4,7 @@ import Google from "next-auth/providers/google";
 import { headers } from "next/headers";
 import { getAccount, touchUser } from "@/lib/db/accounts";
 import { logEvent } from "@/lib/db/events";
+import { canShare } from "@/lib/db/shares";
 import { ipFromForwarded } from "@/lib/guard";
 
 async function requestIp() {
@@ -89,7 +90,7 @@ export async function currentAccount() {
     });
     await localUserReady;
     const account = await getAccount("local");
-    return account && { id: "local", ...account };
+    return account && { id: "local", ...account, canShare: await canShare("local") };
   }
 
   const user = (await auth())?.user;
@@ -106,7 +107,7 @@ export async function currentAccount() {
     });
     account = await getAccount(user.id);
   }
-  return account && { id: user.id, ...account };
+  return account && { id: user.id, ...account, canShare: await canShare(user.id) };
 }
 
 export async function currentAdmin() {

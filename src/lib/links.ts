@@ -8,6 +8,9 @@ import { parseLink, platformLabel } from "./platforms";
 import { db } from "./db/index";
 import { downloads, users } from "./db/schema";
 import { getConfig } from "./db/config";
+import { sharesFor } from "./db/shares";
+import { isUploadSource } from "./share-rules";
+import type { ShareRow } from "./share-types";
 
 /** How long a finished download lives, from `retention_hours` in the config table. */
 async function retentionMs() {
@@ -57,6 +60,23 @@ export async function resolveLink(token: string) {
   return { filePath, filename: displayName(row.userId, path.basename(row.file)) };
 }
 
+export async function ownLink(token: string, owner: string) {
+  const [row] = await db()
+    .select()
+    .from(downloads)
+    .where(and(eq(downloads.token, token), eq(downloads.userId, owner), gt(downloads.expiresAt, new Date())));
+  if (!row) return null;
+  const filePath = path.join(DOWNLOAD_DIR, path.basename(row.file));
+  return fs.existsSync(filePath) ? { filePath, format: row.format } : null;
+}
+
+export async function expireLink(token: string) {
+  const [row] = await db().select().from(downloads).where(eq(downloads.token, token));
+  if (!row) return;
+  fs.rmSync(path.join(DOWNLOAD_DIR, path.basename(row.file)), { force: true });
+  await db().update(downloads).set({ expiresAt: new Date() }).where(eq(downloads.token, token));
+}
+
 export async function countFileDownload(token: string) {
   await db()
     .update(downloads)
@@ -82,6 +102,8 @@ export interface HistoryRow {
   available: boolean;
   size: number | null;
   fileDownloads: number;
+  upload: boolean;
+  share: ShareRow | null;
 }
 
 export interface ClipRow extends HistoryRow {
@@ -129,8 +151,13 @@ export async function userHistory(owner: string, wanted: number): Promise<Downlo
     total,
     pages,
     page,
-    rows: rows.map(historyRow),
+    rows: await withShares(rows.map(historyRow)),
   };
+}
+
+async function withShares<T extends HistoryRow>(rows: T[]): Promise<T[]> {
+  const found = await sharesFor(rows.map((row) => row.token));
+  return rows.map((row) => ({ ...row, share: found.get(row.token) ?? null }));
 }
 
 function historyRow(row: typeof downloads.$inferSelect): HistoryRow {
@@ -144,7 +171,7 @@ function historyRow(row: typeof downloads.$inferSelect): HistoryRow {
     token: row.token,
     file,
     name: displayName(row.userId, file),
-    platform: platform ? platformLabel(platform) : "Unknown",
+    platform: platform ? platformLabel(platform) : isUploadSource(row.sourceUrl) ? "Upload" : "Unknown",
     sourceUrl: row.sourceUrl,
     start: row.startTime,
     end: row.endTime,
@@ -155,6 +182,8 @@ function historyRow(row: typeof downloads.$inferSelect): HistoryRow {
     available: !!stat,
     size: stat?.size ?? null,
     fileDownloads: row.fileDownloads,
+    upload: isUploadSource(row.sourceUrl),
+    share: null,
   };
 }
 
@@ -200,7 +229,9 @@ export async function allClips(params: URLSearchParams): Promise<AllClips> {
     total,
     pages,
     page,
-    rows: rows.map(({ download, userName }) => ({ ...historyRow(download), userId: download.userId, userName })),
+    rows: await withShares(
+      rows.map(({ download, userName }) => ({ ...historyRow(download), userId: download.userId, userName })),
+    ),
   };
 }
 

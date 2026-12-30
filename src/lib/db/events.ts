@@ -2,7 +2,7 @@ import { and, count, desc, eq, gt, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "./index";
 import { blockedIps, events } from "./schema";
 
-export type EventType = "load" | "login" | "signup" | "download" | "download_failed" | "rate_limited";
+export type EventType = "load" | "login" | "signup" | "download" | "download_failed" | "rate_limited" | "share";
 
 const RETENTION_DAYS = 30;
 

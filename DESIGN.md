@@ -46,7 +46,7 @@ Only Tailwind's scale (1 step = 4px), never a pixel value of your own.
 - **Clip** makes a new clip from a source video and uses a credit. It is the main action, with the scissors icon.
 - **Download** fetches the file of a clip that already exists. It is free. Its link is a **download link**.
 - **Share** moves a finished clip to storage and gives it a watch page. It is free, and only for accounts that may share. The result is a **shared clip** with a **watch link**.
-- After a clip is made, the main button turns from Clip into Share. There is never more than one main button.
+- After a clip is made, the main button turns from Clip into Share. An uploaded video starts with Share, and changing Start, End, format or quality turns it into Clip. There is never more than one main button.
 - Never use one word for the other, in buttons, toasts, errors or settings.
 
 ## Buttons

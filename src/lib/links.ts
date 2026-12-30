@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { and, asc, count, desc, eq, gt, like, or, sql } from "drizzle-orm";
 import { DOWNLOAD_DIR } from "./downloader";
-import { displayName, heightFromName } from "./filenames";
+import { displayName, heightFromName, uniqueBase } from "./filenames";
 import { parseLink, platformLabel } from "./platforms";
 import { db } from "./db/index";
 import { downloads, users } from "./db/schema";
@@ -68,6 +68,28 @@ export async function ownLink(token: string, owner: string) {
   if (!row) return null;
   const filePath = path.join(DOWNLOAD_DIR, path.basename(row.file));
   return fs.existsSync(filePath) ? { filePath, format: row.format } : null;
+}
+
+export async function recordUploadShare(owner: string, sourceUrl: string, title: string, height: number) {
+  const token = crypto.randomBytes(9).toString("base64url");
+  const now = new Date();
+  await db().insert(downloads).values({
+    token,
+    userId: owner,
+    file: `${uniqueBase(owner, title, [])}.mp4`,
+    sourceUrl,
+    startTime: "00:00:00",
+    endTime: "00:00:00",
+    format: "mp4",
+    height,
+    createdAt: now,
+    expiresAt: now,
+  });
+  return token;
+}
+
+export async function forgetLink(token: string) {
+  await db().delete(downloads).where(eq(downloads.token, token));
 }
 
 export async function expireLink(token: string) {

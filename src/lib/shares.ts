@@ -2,10 +2,10 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { DOWNLOAD_DIR } from "./downloader";
-import { expireLink, ownLink } from "./links";
+import { expireLink, forgetLink, ownLink, recordUploadShare } from "./links";
 import { makeThumbnail, makeWebMp4, probeMedia } from "./media";
 import { STOPPED_CANCELLED } from "./runtime";
-import { MESSAGES } from "./share-rules";
+import { MESSAGES, uploadIdFrom } from "./share-rules";
 import type { ShareProgress, ShareStage } from "./share-types";
 import { storageDelete, StorageError, storagePut, storageStat, storageTarget, storageUpdate } from "./storage";
 import {
@@ -21,7 +21,7 @@ import {
   updateShare,
   type Share,
 } from "./db/shares";
-import { sweepUploads } from "./uploads";
+import { findUpload, keepUploadFresh, sweepUploads } from "./uploads";
 
 const WORK_DIR = path.join(DOWNLOAD_DIR, ".share");
 const THUMB_DIR = path.join(DOWNLOAD_DIR, ".thumbs");
@@ -75,9 +75,13 @@ interface NewShare {
 }
 
 export async function startShare({ owner, token, title, code, expiresAt, allowDownload }: NewShare) {
-  const clip = await ownLink(token, owner);
+  const uploadId = uploadIdFrom(token);
+  const upload = uploadId ? findUpload(uploadId, owner) : null;
+  if (uploadId && !upload) throw new ShareError("That upload is gone. Upload the file again.", 404);
+  const clip = upload ?? (await ownLink(token, owner));
   if (!clip) throw new ShareError("That clip is no longer on the server.", 404);
-  if (clip.format !== "mp4") throw new ShareError(MESSAGES.onlyVideo, 400);
+  if ("format" in clip && clip.format !== "mp4") throw new ShareError(MESSAGES.onlyVideo, 400);
+  if (uploadId) keepUploadFresh(uploadId);
   if (state.busyTokens.has(token)) throw new ShareError("This clip is already being shared.", 409);
   state.busyTokens.add(token);
 
@@ -91,13 +95,14 @@ export async function startShare({ owner, token, title, code, expiresAt, allowDo
     if (await codeTaken(code)) throw new ShareError(MESSAGES.codeTaken, 409, "code");
 
     const key = crypto.randomBytes(18).toString("base64url");
+    const downloadToken = upload ? await recordUploadShare(owner, token, title, upload.height) : token;
     let id: number;
     try {
       id = await insertShare({
         code,
         activeCode: code,
         userId: owner,
-        downloadToken: token,
+        downloadToken,
         title,
         storageKey: key,
         allowDownload,
@@ -106,6 +111,7 @@ export async function startShare({ owner, token, title, code, expiresAt, allowDo
         expiresAt,
       });
     } catch (error) {
+      if (upload) await forgetLink(downloadToken).catch(() => {});
       if (isDuplicate(error)) throw new ShareError("That link was just taken. Pick another.", 409, "code");
       throw error;
     }
@@ -115,7 +121,7 @@ export async function startShare({ owner, token, title, code, expiresAt, allowDo
     }
     const job: Job = { owner, token, stage: "preparing", percent: 0, error: null, abort: new AbortController(), endedAt: null };
     state.jobs.set(id, job);
-    void runShare(id, job, { key, title, expiresAt, filePath: clip.filePath });
+    void runShare(id, job, { key, title, expiresAt, filePath: clip.filePath, uploadRecord: upload ? downloadToken : null });
     return id;
   } catch (error) {
     state.busyTokens.delete(token);
@@ -123,10 +129,18 @@ export async function startShare({ owner, token, title, code, expiresAt, allowDo
   }
 }
 
+interface RunOptions {
+  key: string;
+  title: string;
+  expiresAt: Date | null;
+  filePath: string;
+  uploadRecord: string | null;
+}
+
 async function runShare(
   id: number,
   job: Job,
-  { key, title, expiresAt, filePath }: { key: string; title: string; expiresAt: Date | null; filePath: string },
+  { key, title, expiresAt, filePath, uploadRecord }: RunOptions,
 ) {
   const ready = path.join(WORK_DIR, `${key}.mp4`);
   let reachedStorage = false;
@@ -166,7 +180,9 @@ async function runShare(
       width: final.width,
       height: final.height,
     });
-    await expireLink(job.token).catch((error) => console.error("Could not clean up a shared clip:", error));
+    if (uploadRecord === null) {
+      await expireLink(job.token).catch((error) => console.error("Could not clean up a shared clip:", error));
+    }
     job.percent = 100;
     job.stage = "done";
     console.log(`> Shared: ${id}`);
@@ -175,6 +191,7 @@ async function runShare(
     job.error = describe(error);
     job.stage = "failed";
     fs.rmSync(thumbPath(key), { force: true });
+    if (uploadRecord !== null) await forgetLink(uploadRecord).catch(() => {});
     await updateShare(id, { status: "failed", activeCode: null, purgePending: reachedStorage, endedAt: new Date() }).catch(
       (failure) => console.error("Could not record a failed share:", failure),
     );

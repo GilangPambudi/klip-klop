@@ -64,6 +64,7 @@ export function useVideoEditor(
   const [customFilename, setCustomFilename] = useState<string | null>(null);
   const [uploadTitle, setUploadTitle] = useState<string | null>(null);
   const [shareable, setShareable] = useState<(ShareTarget & { signature: string }) | null>(null);
+  const [sharedUploads, setSharedUploads] = useState<string[]>([]);
   const [sharesVersion, setSharesVersion] = useState(0);
   const historyPageRef = useRef(0);
 
@@ -326,7 +327,7 @@ export function useVideoEditor(
     setVideoId(info.url);
     setTitle(info.title);
     setHeights(info.heights);
-    setSelectedHeight(preferredHeight(info.heights));
+    setSelectedHeight(String(info.heights[0]));
     setPreviewUrl(info.previewUrl);
     setFormat("mp4");
     setDownloadedFilename(null);
@@ -353,6 +354,7 @@ export function useVideoEditor(
 
   const handleShared = ({ token, file }: ShareTarget) => {
     setShareable((current) => (current?.token === token ? null : current));
+    if (isUploadSource(token)) setSharedUploads((current) => [...current, token]);
     setDownloadUrl((current) => (current === `/api/d/${token}` ? null : current));
     setDownloadedFilename((current) => (current === file ? null : current));
     refreshShares();
@@ -449,6 +451,18 @@ export function useVideoEditor(
 
   const signature = JSON.stringify([videoId, startH, startM, startS, endH, endM, endS, format, selectedHeight, filename]);
   if (shareable && shareable.signature !== signature) setShareable(null);
+
+  const untouchedUpload: ShareTarget | null =
+    isUploadSource(videoId) &&
+    !sharedUploads.includes(videoId) &&
+    !downloadedFilename &&
+    !isDownloading &&
+    format === "mp4" &&
+    selectedHeight === String(heights[0]) &&
+    getSeconds(startH, startM, startS) === 0 &&
+    getSeconds(endH, endM, endS) === 0
+      ? { token: videoId, file: "", title, start: "00:00:00", end: "00:00:00", height: heights[0] }
+      : null;
 
 
   // Auto-pause
@@ -646,7 +660,7 @@ export function useVideoEditor(
       failure,
       credits,
       showingUpload,
-      shareable,
+      shareable: shareable ?? untouchedUpload,
       sharesVersion,
       time: {
         start: { h: startH, m: startM, s: startS },

@@ -55,11 +55,13 @@ Variants follow shadcn (`src/components/ui/button.tsx`). Pick by meaning, never 
 
 | Variant | Use |
 | --- | --- |
-| `default` | The one main action of a screen or dialog: Clip, Save, Add |
+| `default` | The one main action of a page, a dialog or a settings box: Clip, Save, Add, Replace, Try again |
 | `secondary` | The most used action of a row or card: Test, Credits, Download, Preview |
 | `outline` | Everything next to it: Copy link, Turn on/off, Cancel, icon buttons, the menu button |
 | `destructive` | Deletes or shuts something off: Delete, Ban |
 
+- **Every page, dialog and settings box with an action has one `default` button.** Save is always `default`. With nothing to save it is faded and disabled, never turned into `outline`. Links to another page, such as Editor, stay `outline` when they are not the main action.
+- **Every settings box saves on its own.** Save sits at the bottom right, the last button in its row, with Test and the like to its left. It sends only what changed in that box.
 - **At most 3 buttons per row or card**, the menu button included. Keep the ones used most; the rest goes in a `⋯` menu (`DropdownMenu`).
 - **No grey buttons.** `secondary` looks exactly like `outline`: `secondary-background`, a thin `border`, and a `foreground` border on hover. Only `default` (black in `mono-light`, white in `mono-dark`, blue in neon) and `destructive` (red) are filled.
 - Danger actions sit last in the menu, after a separator, in red, and always ask first in an `AlertDialog`. So do admin and unlimited changes, in both directions.
@@ -109,7 +111,7 @@ For a panel too narrow for a table (`HistoryPanel` on `/config`, `ClipHistory` i
 
 ## Scrollbars
 
-The browser's own scrollbar never shows. `globals.css` draws a thin rounded thumb in `border`, without arrows or a track. Tables that scroll sideways hide it.
+Scrolling is always the browser's own. `globals.css` only styles it: a thin rounded thumb in `border`, without arrows or a track. Never use a scrollbar drawn with JavaScript, such as Radix ScrollArea: its thumb runs behind the content. A panel keeps room for the bar, so its content does not jump when the bar appears. Tables that scroll sideways hide it.
 
 ## Motion
 
@@ -164,7 +166,7 @@ Rules:
 - **No nested scroll on mobile.** Drop the `h-96` + `ScrollArea` below `lg`. The page scrolls; tab panels grow to their content.
 - **Same control size as desktop.** Inputs and buttons stay `h-10` with `text-sm`; 44px and 16px felt oversized in the mono font. History buttons are `h-9`. Known trade-off: iOS Safari zooms in when focusing a sub-16px input.
 - **Tight spacing.** Page padding `px-3 pt-3`, cards `p-3`, gaps `gap-3`; desktop keeps its larger values. Bottom padding `pb-20` leaves room for the sticky bar.
-- **Scroll areas never grow sideways.** The `ScrollArea` viewport forces Radix's inner `display: table` wrapper to `block`, so long filenames wrap instead of widening the card.
+- **Scroll areas never grow sideways.** Long filenames wrap instead of widening the card.
 - **Icon-only buttons need `aria-label`**: Open folder (mobile bar), Log in, the bell, the account avatar, the header theme button, and every `⋯` menu.
 - **History items**: the clip title, then range, format and size, then the time left with Download and a `⋯` menu (Preview, Copy link, Clip again, Delete). An expired clip stays listed with its date and one button, Clip again.
 - **Clip again** asks first: Clip now makes exactly the same clip for a credit, Open in editor loads the same link, times, format and quality and plays them without using a credit.

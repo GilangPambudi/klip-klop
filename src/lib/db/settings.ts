@@ -4,6 +4,7 @@ import { config } from "./schema";
 import { THEME_IDS } from "./config";
 import { NUMBER_FIELDS, numberField, type NumberSettingName } from "../setting-fields";
 import { keepMs } from "../share-rules";
+import { validStorageAddress } from "../storage-address";
 
 const TEXT_SETTING_NAMES = [
   "default_height",
@@ -51,8 +52,10 @@ export function validateSetting(name: SettingName, raw: string): string | null {
     }
     case "instagram_sessionid":
       return value === "" || /^[\w%:.-]+$/.test(value) ? value : null;
-    case "storage_url":
-      return value === "" || /^https?:\/\/[A-Za-z0-9.[\]:-]+\/?$/.test(value) ? value.replace(/\/$/, "") : null;
+    case "storage_url": {
+      const address = value.replace(/\/$/, "");
+      return address === "" || validStorageAddress(address) ? address : null;
+    }
     case "storage_token":
       return value === "" || /^[\w-]{8,200}$/.test(value) ? value : null;
     case "share_default_lifetime":

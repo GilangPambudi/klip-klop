@@ -130,7 +130,8 @@
   background-color: var(--muted-foreground);
 }
 @supports not selector(::-webkit-scrollbar) {
-  html {
+  html,
+  [data-slot="scroll-area"] {
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
   }

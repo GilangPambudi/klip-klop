@@ -148,7 +148,7 @@ The yt-dlp section in the Settings tab shows the installed and newest stable ver
 Sharing is off until you set it up, and accounts that may not share see no difference.
 
 1. In Protol, open the **Storage** tab, turn on **Serve files** and copy the access token. The server running Klip-Klop must be on the same tailnet and on Protol's list of allowed devices.
-2. On `/config`, Settings → Storage, fill in the address (`http://<tailnet IP>:8889`) and the token, press **Test**, then save.
+2. On `/config`, Settings → Storage, pick the device (it is read from the Proxies list, or type another address), paste the token, press **Test**, then **Save**. Each section on the page saves on its own.
 3. On `/config`, Users, turn on sharing for each account that may use it.
 
 Sharing is free; a credit is only used by Clip. A shared clip has one copy, on your device: if you delete it there or uninstall Protol, it is gone. Expired and deleted clips are removed from the device every 10 minutes, and a delete is retried until the device is back online. Views are counted once per IP address per 30 minutes; only a hash of the address is kept, for 24 hours.
@@ -163,7 +163,7 @@ Editable on `/config` or by hand. These take effect without a restart:
 | `default_theme` | `mono` or `neon` (light or dark to match the visitor's device), or a fixed `mono-light`, `mono-dark`, `neon-light`, `neon-dark` | Theme for visitors who have not picked one |
 | `retention_hours` | a positive number | Hours before a finished download is deleted |
 | `instagram_sessionid` | the `sessionid` cookie of a logged-in Instagram account | Lets the server load Instagram posts that need a login; leave the row out to go without |
-| `storage_url` | `http://100.x.y.z:8889` | Address of the Protol storage; leave the row out to turn sharing off |
+| `storage_url` | `proxy:<id>` (port 8889 on the same device as that proxy) or `http://100.x.y.z:8889` | Address of the Protol storage; leave the row out to turn sharing off |
 | `storage_token` | the access token from Protol | Sent with every storage request |
 | `upload_max_mb` | a whole number, default `500` | Largest video file that can be uploaded |
 | `share_default_lifetime` | `1d`, `7d`, `30d`, `forever`, or any number with `h` or `d` | Lifetime preselected when sharing, default `7d` |

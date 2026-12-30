@@ -151,8 +151,8 @@ export function Controls({
         <TabsContent value="trim" className="min-h-0 lg:flex-1">
           {/* The scroll area bleeds into the card padding: 4px left so focus rings are not
               clipped, and the full right padding so the scrollbar sits beside the fields, not on them. */}
-          <ScrollArea className="h-full -ml-1 -mr-3 lg:-mr-4">
-            <div data-tab-content className="space-y-4 py-3 pl-1 pr-3 lg:space-y-5 lg:py-4 lg:pr-4">
+          <ScrollArea className="lg:-ml-1 lg:-mr-4">
+            <div data-tab-content className="space-y-4 py-3 lg:space-y-5 lg:py-4 lg:pl-1 lg:pr-1.5 lg:pointer-coarse:pr-4">
               <p className="text-muted-foreground text-sm">
                 Leave Start and End at 0 to clip the whole video.
               </p>
@@ -381,8 +381,8 @@ export function Controls({
         </TabsContent>
 
         <TabsContent value="history" className="min-h-0 lg:flex-1">
-          <ScrollArea className="h-full -ml-1 -mr-3 lg:-mr-4">
-            <div className="py-3 pl-1 pr-3 lg:py-4 lg:pr-4">
+          <ScrollArea className="lg:-ml-1 lg:-mr-4">
+            <div className="py-3 lg:py-4 lg:pl-1 lg:pr-1.5 lg:pointer-coarse:pr-4">
               <ClipHistory
                 history={history}
                 credits={credits}
@@ -406,8 +406,8 @@ export function Controls({
 
         {sharing && (
           <TabsContent value="shared" className="min-h-0 lg:flex-1">
-            <ScrollArea className="h-full -ml-1 -mr-3 lg:-mr-4">
-              <div className="py-3 pl-1 pr-3 lg:py-4 lg:pr-4">
+            <ScrollArea className="lg:-ml-1 lg:-mr-4">
+              <div className="py-3 lg:py-4 lg:pl-1 lg:pr-1.5 lg:pointer-coarse:pr-4">
                 <SharedClips version={sharesVersion} onChanged={onSharesChanged} onCopy={copyLink} />
               </div>
             </ScrollArea>

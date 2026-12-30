@@ -110,7 +110,7 @@ For a panel too narrow for a table (`HistoryPanel` on `/config`, `ClipHistory` a
 - Two lines a row: the title in bold on one line, then the facts in muted text, spaced apart, never joined with dots or commas.
 - Say only what differs. No "Expired" on every row, no "downloaded 0×": show a download button when the file exists, and a count when it is above 0.
 - In the editor each row is the title, the facts (time left, date or view count included), then a two-column button grid: two equal-width buttons at most, the primary one on the right. History: Download and Share; Clip again and Download; Clip again and Copy link; or Clip again alone once the file is gone. Shared: Download and Copy link.
-- In the editor, clicking a row (or Enter on its title, which is a button) opens a `DetailDialog` with the facts, the same two buttons as the row, and the rest in the `⋯` menu. A shared clip that has ended or is still moving has nothing to open.
+- In the editor, clicking a row (or Enter on its title, which is a button) opens a `DetailDialog` with the facts, the same two buttons as the row, and the rest in the `⋯` menu. A shared clip that has ended or is still moving has nothing to open. A row that opens turns `secondary-background` on hover, 6px wider than its content on both sides; a row that does not open stays still.
 - Titles come from `clipTitle`: no underscores, length, quality or extension.
 
 ## Scrollbars

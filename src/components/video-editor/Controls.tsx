@@ -381,8 +381,8 @@ export function Controls({
         </TabsContent>
 
         <TabsContent value="history" className="min-h-0 lg:flex-1">
-          <ScrollArea className="lg:-ml-1 lg:-mr-4">
-            <div className="py-3 lg:py-4 lg:pl-1 lg:pr-1.5 lg:pointer-coarse:pr-4">
+          <ScrollArea className="lg:-ml-1.5 lg:-mr-4">
+            <div className="py-3 lg:py-4 lg:pl-1.5 lg:pr-1.5 lg:pointer-coarse:pr-4">
               <ClipHistory
                 history={history}
                 credits={credits}
@@ -406,8 +406,8 @@ export function Controls({
 
         {sharing && (
           <TabsContent value="shared" className="min-h-0 lg:flex-1">
-            <ScrollArea className="lg:-ml-1 lg:-mr-4">
-              <div className="py-3 lg:py-4 lg:pl-1 lg:pr-1.5 lg:pointer-coarse:pr-4">
+            <ScrollArea className="lg:-ml-1.5 lg:-mr-4">
+              <div className="py-3 lg:py-4 lg:pl-1.5 lg:pr-1.5 lg:pointer-coarse:pr-4">
                 <SharedClips version={sharesVersion} onChanged={onSharesChanged} onCopy={copyLink} />
               </div>
             </ScrollArea>

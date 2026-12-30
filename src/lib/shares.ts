@@ -9,9 +9,11 @@ import { MESSAGES, uploadIdFrom } from "./share-rules";
 import type { ShareProgress, ShareStage } from "./share-types";
 import { storageDelete, StorageError, storagePut, storageStat, storageTarget, storageUpdate } from "./storage";
 import {
+  changeCode,
   codeTaken,
   expiredShares,
   failInterruptedShares,
+  forgetOldCodes,
   insertShare,
   isDuplicate,
   ownShare,
@@ -253,9 +255,10 @@ interface ShareChanges {
 }
 
 export async function editShare(share: Share, changes: ShareChanges) {
-  if (changes.code !== undefined && changes.code !== share.code) {
+  const code = changes.code ?? share.code;
+  if (code !== share.code) {
     await endExpired();
-    if (await codeTaken(changes.code, share.id)) throw new ShareError(MESSAGES.codeTaken, 409, "code");
+    if (await codeTaken(code, share.id)) throw new ShareError(MESSAGES.codeTaken, 409, "code");
   }
   const title = changes.title ?? share.title;
   const expiresAt = changes.expiresAt === undefined ? share.expiresAt : changes.expiresAt;
@@ -268,12 +271,13 @@ export async function editShare(share: Share, changes: ShareChanges) {
     }
   }
   try {
-    await updateShare(share.id, {
+    const values = {
       title,
       expiresAt,
-      ...(changes.code !== undefined && { code: changes.code, activeCode: changes.code }),
       ...(changes.allowDownload !== undefined && { allowDownload: changes.allowDownload }),
-    });
+    };
+    if (code !== share.code) await changeCode(share, code, values);
+    else await updateShare(share.id, values);
   } catch (error) {
     if (isDuplicate(error)) throw new ShareError(MESSAGES.codeTaken, 409, "code");
     throw error;
@@ -285,6 +289,7 @@ export async function editShare(share: Share, changes: ShareChanges) {
 
 export async function endShare(share: Share) {
   await updateShare(share.id, { status: "ended", activeCode: null, endedAt: new Date(), purgePending: true });
+  await forgetOldCodes(share.id);
   forgetPreviews(share.storageKey);
   return purge(share);
 }

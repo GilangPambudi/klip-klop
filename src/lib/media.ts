@@ -93,6 +93,30 @@ export async function makeThumbnail(source: string, target: string, durationMs: 
   }
 }
 
+export async function makePreviewClip(image: string, target: string, width: number, height: number) {
+  const even = (n: number) => Math.max(2, Math.floor(n / 2) * 2);
+  const scale = width > 0 && height > 0 ? `scale=${even(width)}:${even(height)},setsar=1` : evenScale();
+  await runTool(
+    "ffmpeg",
+    [
+      ...COMMON,
+      "-loop", "1",
+      "-framerate", "5",
+      "-i", image,
+      "-t", "1",
+      "-vf", scale,
+      "-c:v", "libx264",
+      "-preset", "ultrafast",
+      "-crf", "35",
+      "-pix_fmt", "yuv420p",
+      "-movflags", "+faststart",
+      "-f", "mp4",
+      target,
+    ],
+    { timeoutMs: 8_000 },
+  );
+}
+
 const AUDIO_ARGS: Record<AudioFormat, string[]> = {
   mp3: ["-c:a", "libmp3lame", "-q:a", "0", "-f", "mp3"],
   m4a: ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "ipod"],

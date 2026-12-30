@@ -158,7 +158,7 @@ Design: "A · Stack + sticky bar" in the [mobile canvas](https://claude.ai/artif
 
 Top to bottom, in one page scroll:
 
-1. **Header**: logo, name, then 40px square tiles: platform, the announcement bell (only when there is something to read, a red dot when unread), and the account avatar (opens a menu with Profile and Log out), or a Log in icon button when signed out. The version sits at the very bottom of the page, centred, in the editor and on `/config`. The theme picker lives in the Profile dialog; only the local launcher, which has no accounts, keeps an icon-only theme button here.
+1. **Header**: logo, name, then 40px square tiles: platform, the announcement bell (only when there is something to read, a red dot when unread), and the account avatar (opens a menu with Profile and Log out), or a Log in icon button when signed out. The version is the last line of the Profile dialog, and sits centred at the very bottom of `/config`. The editor shows nothing below its cards. The theme picker lives in the Profile dialog; only the local launcher, which has no accounts, keeps an icon-only theme button here.
 2. **URL input**, full width, its own row. Placeholders and select values must fit on one line at 360px; longer ones end in an ellipsis, never a second line.
 3. **Player**, 16:9, full width.
 4. **Tabs**: Controls | History, plus Shared for accounts that may share.

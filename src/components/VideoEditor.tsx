@@ -5,7 +5,6 @@ import { ShareDialog } from "@/components/video-editor/ShareDialog";
 import type { ShareTarget } from "@/components/video-editor/share-client";
 import { useUpload } from "@/components/video-editor/useUpload";
 import type { SharingOptions } from "@/lib/share-types";
-import { Version } from "@/components/Version";
 import { Header } from "@/components/video-editor/Header";
 import { Content } from "@/components/video-editor/Content";
 import { Controls } from "@/components/video-editor/Controls";
@@ -126,7 +125,6 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                     />
                 </div>
             </div>
-            <Version />
         </div>
     );
 }

@@ -124,6 +124,8 @@ export function UserMenu({ user, credits }: { user: SessionUser; credits: number
                         <dd className="font-mono break-all">{user.id}</dd>
                         <dt className="self-center text-muted-foreground">Theme</dt>
                         <dd><ModeToggle labeled /></dd>
+                        <dt className="text-muted-foreground">Version</dt>
+                        <dd>{process.env.NEXT_PUBLIC_APP_VERSION}</dd>
                     </dl>
                 </AlertDialogContent>
             </AlertDialog>

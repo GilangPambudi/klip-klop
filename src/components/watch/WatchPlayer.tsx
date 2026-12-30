@@ -202,7 +202,7 @@ export function WatchPlayer({ src, poster, title, width, height, durationMs, mis
             {status === "unavailable" && (
                 <div role="alert" className="absolute left-1/2 top-1/2 flex w-[calc(100%-2rem)] max-w-[420px] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-base border-2 border-border bg-background p-4 text-sm text-foreground animate-in fade-in-0 duration-200">
                     <span>This video isn&apos;t available right now. Try again in a little while.</span>
-                    <Button variant="secondary" className="self-start" onClick={retry}>
+                    <Button className="self-start" onClick={retry}>
                         Try again
                     </Button>
                 </div>

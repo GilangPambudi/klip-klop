@@ -87,7 +87,7 @@ export function YtdlpSection({ onFail }: YtdlpSectionProps) {
                 />
             )}
             <div className="grid gap-2 sm:flex">
-                <Button size="sm" variant={outdated ? "default" : "secondary"} disabled={!!busy || !status} onClick={() => void change("update to stable", { action: "update", channel: "stable" })}>
+                <Button size="sm" disabled={!!busy || !status} onClick={() => void change("update to stable", { action: "update", channel: "stable" })}>
                     <RefreshCw /> {busy === "update to stable" ? "Updating..." : "Update to stable"}
                 </Button>
                 <Button size="sm" variant="outline" disabled={!!busy || !status} onClick={() => void change("update to nightly", { action: "update", channel: "nightly" })}>

@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { fieldLabel, Section } from "@/components/config/Section";
+import type { ProxyRow } from "@/components/config/ProxiesTab";
+import { fieldLabel, SaveRow, Section, type SaveState } from "@/components/config/Section";
 import { send } from "@/components/config/send";
+import { proxyAddress, storageUrlForProxy } from "@/lib/storage-address";
 import type { Settings } from "@/lib/db/settings";
 import { numberField } from "@/lib/setting-fields";
 import type { StorageState } from "@/lib/share-types";
@@ -31,14 +33,29 @@ const gigabytes = (bytes: number) => Number((bytes / 1e9).toFixed(1));
 interface StorageSectionProps {
     settings: Settings;
     set: (name: keyof Settings) => (value: string) => void;
+    proxies: ProxyRow[];
+    save: SaveState;
 }
 
-export function StorageSection({ settings, set }: StorageSectionProps) {
+const OFF = "off";
+const OTHER = "other";
+
+export function StorageSection({ settings, set, proxies, save }: StorageSectionProps) {
+    const [typing, setTyping] = useState(false);
     const [showToken, setShowToken] = useState(false);
     const [testing, setTesting] = useState(false);
     const [result, setResult] = useState<{ ok: boolean; text: string; url: string; token: string } | null>(null);
 
     const { storage_url: url, storage_token: token } = settings;
+    const devices = proxies.flatMap((proxy) => {
+        const address = storageUrlForProxy(proxy.url);
+        return address ? [{ value: proxyAddress(proxy.id), label: `${proxy.name} (${new URL(address).hostname})` }] : [];
+    });
+    const device = devices.some((d) => d.value === url) ? url : url || typing ? OTHER : OFF;
+    const pickDevice = (value: string) => {
+        setTyping(value === OTHER);
+        set("storage_url")(value === OFF || value === OTHER ? "" : value);
+    };
     const lifetime = settings.share_default_lifetime || "7d";
     const lifetimes = LIFETIMES.some((l) => l.value === lifetime)
         ? LIFETIMES
@@ -61,11 +78,30 @@ export function StorageSection({ settings, set }: StorageSectionProps) {
     };
 
     return (
-        <Section title="Storage" hint="Where shared clips are kept: a phone running Protol, reached over your tailnet. Leave the address empty to turn sharing off.">
+        <Section title="Storage" hint="Where shared clips are kept: a phone running Protol, reached over your tailnet. Devices come from Proxies. Pick Off to turn sharing off.">
             <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="storage-url" className={fieldLabel}>Storage address</Label>
-                    <Input id="storage-url" autoComplete="off" spellCheck={false} placeholder="http://100.x.y.z:8889" value={url} onChange={(e) => set("storage_url")(e.target.value)} />
+                    <Label className={fieldLabel}>Device</Label>
+                    <Select value={device} onValueChange={pickDevice}>
+                        <SelectTrigger className="w-full" aria-label="Device"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value={OFF}>Off</SelectItem>
+                            {devices.map((d) => (
+                                <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>
+                            ))}
+                            <SelectItem value={OTHER}>Other address</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    {device === OTHER && (
+                        <Input
+                            aria-label="Storage address"
+                            autoComplete="off"
+                            spellCheck={false}
+                            placeholder="http://100.x.y.z:8889"
+                            value={url}
+                            onChange={(e) => set("storage_url")(e.target.value)}
+                        />
+                    )}
                 </div>
                 <div className="flex flex-col gap-1.5">
                     <Label htmlFor="storage-token" className={fieldLabel}>Token</Label>
@@ -99,14 +135,14 @@ export function StorageSection({ settings, set }: StorageSectionProps) {
                     </Select>
                 </div>
             </div>
-            <div className="flex flex-col gap-2">
-                <Button variant="secondary" size="sm" className="self-start max-sm:w-full" disabled={testing} onClick={() => void test()}>
+            <p role="status" className={shown?.ok === false ? "text-sm text-destructive empty:hidden" : "text-sm empty:hidden"}>
+                {shown?.text}
+            </p>
+            <SaveRow save={save}>
+                <Button variant="outline" size="sm" className="max-sm:flex-1" disabled={testing || device === OFF} onClick={() => void test()}>
                     {testing ? "Testing..." : "Test"}
                 </Button>
-                <p role="status" className={shown?.ok === false ? "text-sm text-destructive empty:hidden" : "text-sm empty:hidden"}>
-                    {shown?.text}
-                </p>
-            </div>
+            </SaveRow>
         </Section>
     );
 }

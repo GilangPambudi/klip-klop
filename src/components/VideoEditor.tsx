@@ -53,6 +53,7 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                 source={sharing ? {
                     showingUpload: state.showingUpload,
                     uploading,
+                    uploadMaxMb: sharing.uploadMaxMb,
                     onLoad: actions.loadUrl,
                     onUpload: upload,
                     onCancelUpload: cancel,

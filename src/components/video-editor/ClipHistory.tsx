@@ -152,7 +152,7 @@ export function ClipHistory({
                     return (
                         <div
                             key={row.token}
-                            className="cursor-pointer py-4 text-sm first:pt-0"
+                            className="-mx-1.5 cursor-pointer px-1.5 py-4 text-sm transition-colors first:-mt-2 first:pt-2 hover:bg-secondary-background"
                             onClick={(event) => !(event.target as Element).closest("a, button") && setDetail(row)}
                         >
                             <p title={row.name}>

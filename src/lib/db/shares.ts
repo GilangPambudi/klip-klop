@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { and, count, desc, eq, inArray, isNotNull, lt, lte, ne, sql } from "drizzle-orm";
 import { db } from "./index.ts";
-import { shares, shareViews, users } from "./schema.ts";
+import { shareOldCodes, shares, shareViews, users } from "./schema.ts";
 import type { SharePage, ShareRow, ShareStatus } from "../share-types.ts";
 
 export type Share = typeof shares.$inferSelect;
@@ -57,12 +57,18 @@ export function isDuplicate(error: unknown): boolean {
   return code === "ER_DUP_ENTRY" || isDuplicate(cause);
 }
 
-export async function codeTaken(code: string, exceptId?: number) {
+async function shareByOldCode(code: string) {
   const [row] = await db()
-    .select()
-    .from(shares)
-    .where(and(eq(shares.activeCode, code), exceptId === undefined ? undefined : ne(shares.id, exceptId)));
-  return !!row && !isOver(row);
+    .select({ share: shares })
+    .from(shareOldCodes)
+    .innerJoin(shares, eq(shares.id, shareOldCodes.shareId))
+    .where(eq(shareOldCodes.code, code));
+  return row?.share;
+}
+
+export async function codeTaken(code: string, exceptId?: number) {
+  const [current] = await db().select().from(shares).where(eq(shares.activeCode, code));
+  return [current, await shareByOldCode(code)].some((share) => !!share && share.id !== exceptId && !isOver(share));
 }
 
 export async function insertShare(values: typeof shares.$inferInsert) {
@@ -74,6 +80,18 @@ export async function updateShare(id: number, values: Partial<typeof shares.$inf
   await db().update(shares).set(values).where(eq(shares.id, id));
 }
 
+export async function changeCode(share: Share, code: string, values: Partial<typeof shares.$inferInsert> = {}) {
+  await db().transaction(async (tx) => {
+    await tx.update(shares).set({ ...values, code, activeCode: code }).where(eq(shares.id, share.id));
+    await tx.delete(shareOldCodes).where(inArray(shareOldCodes.code, [code, share.code]));
+    await tx.insert(shareOldCodes).values({ code: share.code, shareId: share.id });
+  });
+}
+
+export async function forgetOldCodes(shareId: number) {
+  await db().delete(shareOldCodes).where(eq(shareOldCodes.shareId, shareId));
+}
+
 export async function ownShare(id: number, owner: string) {
   const [row] = await db()
     .select()
@@ -83,8 +101,9 @@ export async function ownShare(id: number, owner: string) {
 }
 
 export async function liveShare(code: string) {
-  const [row] = await db().select().from(shares).where(eq(shares.activeCode, code));
-  if (!row || isOver(row) || !["ready", "missing"].includes(row.status)) return null;
+  const [current] = await db().select().from(shares).where(eq(shares.activeCode, code));
+  const row = current ?? (await shareByOldCode(code));
+  if (!row || isOver(row) ||!["ready", "missing"].includes(row.status)) return null;
   return row;
 }
 

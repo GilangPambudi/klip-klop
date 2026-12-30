@@ -9,8 +9,19 @@ const { eq, inArray, like } = await import("drizzle-orm");
 const { db } = await import("../src/lib/db/index.ts");
 const { shares, shareViews, users } = await import("../src/lib/db/schema.ts");
 const { touchUser, updateUser } = await import("../src/lib/db/accounts.ts");
-const { canShare, codeTaken, countView, insertShare, isDuplicate, listShares, liveShare, ownShare, updateShare } =
-  await import("../src/lib/db/shares.ts");
+const {
+  canShare,
+  changeCode,
+  codeTaken,
+  countView,
+  forgetOldCodes,
+  insertShare,
+  isDuplicate,
+  listShares,
+  liveShare,
+  ownShare,
+  updateShare,
+} = await import("../src/lib/db/shares.ts");
 
 const owner = `test:${process.pid}-share`;
 const code = (name) => `t${process.pid}-${name}`;
@@ -63,6 +74,29 @@ test("an ended or expired clip has no page and frees its link", { skip }, async 
   await make("late", { expiresAt: new Date(Date.now() - 60_000) });
   assert.equal(await liveShare(code("late")), null);
   assert.equal(await codeTaken(code("late")), false);
+});
+
+test("an old link keeps working and stays taken until the clip ends", { skip }, async () => {
+  const id = await make("first");
+  const rename = async (name) => changeCode(await ownShare(id, owner), code(name));
+  await rename("second");
+  await rename("third");
+  for (const name of ["first", "second", "third"]) {
+    assert.equal((await liveShare(code(name))).id, id);
+    assert.equal(await codeTaken(code(name)), true);
+    assert.equal(await codeTaken(code(name), id), false);
+  }
+
+  await rename("first");
+  assert.equal((await liveShare(code("first"))).code, code("first"));
+  assert.equal((await liveShare(code("third"))).id, id);
+
+  await updateShare(id, { status: "ended", activeCode: null, endedAt: new Date() });
+  assert.equal(await liveShare(code("third")), null);
+  assert.equal(await codeTaken(code("third")), false);
+  await forgetOldCodes(id);
+  const next = await make("third");
+  assert.equal((await liveShare(code("third"))).id, next);
 });
 
 test("a clip that is still moving has no page yet", { skip }, async () => {

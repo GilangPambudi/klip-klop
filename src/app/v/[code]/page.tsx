@@ -1,7 +1,7 @@
 import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { authEnabled, currentAccount, providerIds } from "@/auth";
 import { Logo } from "@/components/Logo";
@@ -93,8 +93,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function WatchPage({ params }: Props) {
-    const share = await findShare((await params).code);
+    const { code } = await params;
+    const share = await findShare(code);
     if (!share) notFound();
+    if (share.code !== code.toLowerCase()) redirect(`/v/${share.code}`);
 
     const config = await getConfig();
     if (authEnabled && config.maintenance) {

@@ -25,6 +25,12 @@ if ! git diff --quiet "$old_head" "$new_head" -- drizzle; then
 fi
 
 echo "Building..."
-npm run build > /tmp/klip-klop-build.log 2>&1 || { tail -30 /tmp/klip-klop-build.log; exit 1; }
+rm -rf .next-build .next-old .next/types .next/dev
+NEXT_DIST_DIR=.next-build npm run build > /tmp/klip-klop-build.log 2>&1 || { tail -30 /tmp/klip-klop-build.log; exit 1; }
+if [ -d .next-build ]; then
+  if [ -d .next ]; then mv .next .next-old; fi
+  mv .next-build .next
+fi
 sudo systemctl restart klip-klop
+rm -rf .next-old
 echo "Deployed in $(( $(date +%s) - started ))s."

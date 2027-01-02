@@ -76,3 +76,5 @@ export function parseLink(input: string): ParsedLink | null {
     hasPath,
   };
 }
+
+export const supportedNames = PLATFORMS.map((p) => p.label).join(", ");

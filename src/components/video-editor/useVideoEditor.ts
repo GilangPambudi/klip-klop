@@ -347,6 +347,14 @@ export function useVideoEditor(
     handleUrlChange(videoUrl, true, true);
   };
 
+  /** False when the text is not a link. A link that failed to load is tried again. */
+  const pasteLink = (text: string) => {
+    if (!parseLink(text)) return false;
+    autoPreviewRef.current = null;
+    handleUrlChange(text, true, !previewUrl);
+    return true;
+  };
+
   const refreshShares = () => {
     setSharesVersion((v) => v + 1);
     void loadHistory(historyPageRef.current);
@@ -703,6 +711,7 @@ export function useVideoEditor(
       loadUpload,
       uploadFailed,
       loadUrl,
+      pasteLink,
       refreshShares,
       handleShared,
     },

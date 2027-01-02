@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { toast } from "sonner";
 import { ShareDialog } from "@/components/video-editor/ShareDialog";
 import type { ShareTarget } from "@/components/video-editor/share-client";
-import { UploadDialog } from "@/components/video-editor/UploadDialog";
+import { Upload } from "lucide-react";
+import { useFileDrop } from "@/components/video-editor/useFileDrop";
+import { findProblem, UploadDialog } from "@/components/video-editor/UploadDialog";
 import { useUpload } from "@/components/video-editor/useUpload";
 import type { SharingOptions } from "@/lib/share-types";
 import { Header } from "@/components/video-editor/Header";
@@ -30,11 +33,51 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
     const authEnabled = providers.length > 0;
     const { state, setters, actions, contentRef } = useVideoEditor(authEnabled && !user, user?.credits ?? null, defaultHeight, !!sharing);
     const { uploading, upload, cancel } = useUpload(sharing?.uploadMaxMb ?? 0, actions.loadUpload, actions.uploadFailed);
+    const urlInputRef = useRef<HTMLInputElement>(null);
     const [uploadOpen, setUploadOpen] = useState(false);
     const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
 
+    const dropping = useFileDrop(
+        (files) => {
+            const problem = findProblem(files, sharing?.uploadMaxMb ?? 0);
+            if (problem) actions.uploadFailed(problem);
+            else upload(files[0]);
+        },
+        {
+            // The open upload dialog has its own drop zone.
+            enabled: !!sharing && !uploadOpen,
+            blocked: () => !!uploading || !!document.querySelector("[role=dialog], [role=alertdialog]"),
+        },
+    );
+
+    const paste = async () => {
+        let text: string;
+        try {
+            text = await navigator.clipboard.readText();
+        } catch {
+            urlInputRef.current?.focus();
+            toast.error("Your browser blocked pasting. Paste it yourself.");
+            return;
+        }
+        if (!actions.pasteLink(text.trim())) toast.error("There is no link in your clipboard. Copy a video link first.");
+    };
+
+    const emptyAction = uploading
+        ? null
+        : sharing
+          ? { kind: "upload" as const, run: () => setUploadOpen(true) }
+          : { kind: "paste" as const, run: () => void paste() };
+
     return (
         <div className="flex flex-col gap-3 lg:h-full">
+            {dropping && (
+                <div className="pointer-events-none fixed inset-0 z-50 bg-background/90 p-4 animate-in fade-in-0 duration-150">
+                    <div className="flex h-full flex-col items-center justify-center gap-4 rounded-base border-2 border-dashed border-foreground text-center">
+                        <Upload className="size-10 lg:size-16" aria-hidden="true" />
+                        <p className="text-sm font-medium lg:text-lg">Drop it to upload</p>
+                    </div>
+                </div>
+            )}
             <LoginDialog
                 open={state.loginOpen}
                 onOpenChange={setters.setLoginOpen}
@@ -67,6 +110,8 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                 onLogin={() => setters.setLoginOpen(true)}
                 videoUrl={state.videoUrl}
                 setVideoUrl={setters.setVideoUrl}
+                inputRef={urlInputRef}
+                onPaste={() => void paste()}
                 platformChoice={state.platformChoice}
                 setPlatformChoice={setters.setPlatformChoice}
                 detectedPlatform={state.detectedPlatform}
@@ -85,7 +130,7 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                         onPlayer={actions.handlePlayer}
                         trim={state.trim}
                         loadRetries={previewRetries}
-                        onUpload={sharing && !uploading ? () => setUploadOpen(true) : null}
+                        emptyAction={emptyAction}
                     />
                 </div>
 

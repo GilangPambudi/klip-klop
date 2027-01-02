@@ -100,8 +100,9 @@ On phones every size is the screen minus 1rem on each side.
 - The line under the title says something useful ("Clipped by glost on Dec 26"), never the type of dialog ("Clip details").
 - Details are grouped, two or three rows a group, with a line between groups. Do not repeat what the title or that line already says, and leave out rows that say nothing.
 - Text is left-aligned, on phones too. The drop zone of the upload dialog is the exception.
-- **The empty video area is also an upload button** for accounts that can upload: an upload icon, "Tap to upload a video" and "or paste a link above". It opens the same dialog. Everyone else, and anyone with an upload running, sees "Load video to start".
+- **The empty video area is a button.** For accounts that can upload it shows an upload icon, "Tap to upload a video" and "or paste a link above", and opens the upload dialog. For everyone else it is a paste button: a paste icon, "Tap to paste a link" and the supported sites. While an upload runs it is plain text, "Load video to start".
 - **Upload** opens a dialog (`UploadDialog`), never the file picker straight away. It has a dashed drop zone with the primary Choose file button in the middle. While a file is dragged the border turns `foreground`, and a drop anywhere on the page counts. A wrong file is explained under the zone; a good one closes the dialog and the progress shows in the header. Touch screens see text without "drag".
+- **Dropping a video on the editor uploads it without the dialog**, for accounts that can upload. While a file is dragged, a dashed "Drop it to upload" layer covers the page. A wrong file is explained in the error dialog. A drop is refused while another upload runs or a dialog is open.
 - More about the same thing opens beside the details, not in a second dialog: `DetailDialog` widens and shows its `side` on the right (below the details on phones). Closing the side, Esc or a tap outside goes back to the details first.
 
 ## Lists

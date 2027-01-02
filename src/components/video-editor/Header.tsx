@@ -1,6 +1,5 @@
-import React, { useRef } from "react";
+import React from "react";
 import { ClipboardPaste, Link, LogIn, Upload, X } from "lucide-react";
-import { toast } from "sonner";
 import type { Uploading } from "@/components/video-editor/useUpload";
 import { UserMenu, type SessionUser } from "@/components/video-editor/UserMenu";
 import { Logo } from "@/components/Logo";
@@ -9,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ModeToggle } from "@/components/mode-toggle";
 import { PlatformPicker } from "@/components/video-editor/PlatformPicker";
-import { PLATFORMS, platformLabel, type PlatformId } from "@/lib/platforms";
+import { platformLabel, supportedNames, type PlatformId } from "@/lib/platforms";
 import { Announcements } from "@/components/video-editor/Announcements";
 import type { UserAnnouncement } from "@/lib/db/announcements";
 import type { PlatformChoice } from "@/components/video-editor/useVideoEditor";
@@ -17,6 +16,8 @@ import type { PlatformChoice } from "@/components/video-editor/useVideoEditor";
 interface HeaderProps {
     videoUrl: string;
     setVideoUrl: (url: string) => void;
+    inputRef: React.Ref<HTMLInputElement>;
+    onPaste: () => void;
     platformChoice: PlatformChoice;
     setPlatformChoice: (choice: PlatformChoice) => void;
     detectedPlatform: PlatformId | null;
@@ -40,23 +41,11 @@ export interface SourceTools {
     onCancelUpload: () => void;
 }
 
-const supportedNames = PLATFORMS.map((p) => p.label).join(", ");
-
 const inputButton = "absolute top-0.5 right-0.5 border-0 bg-transparent shadow-none hover:translate-x-0 hover:translate-y-0";
 
-export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoice, detectedPlatform, linkUnsupported, onInputFocus, authEnabled, user, credits, onLogin, announcements, source }: HeaderProps) {
+export function Header({ videoUrl, setVideoUrl, inputRef, onPaste, platformChoice, setPlatformChoice, detectedPlatform, linkUnsupported, onInputFocus, authEnabled, user, credits, onLogin, announcements, source }: HeaderProps) {
     const placeholder = platformChoice === "auto" ? "Paste a video link" : `Paste a ${platformLabel(platformChoice)} link`;
-    const inputRef = useRef<HTMLInputElement>(null);
     const canLoad = !!source && !!videoUrl && !source.showingUpload;
-
-    const paste = async () => {
-        try {
-            setVideoUrl((await navigator.clipboard.readText()).trim());
-        } catch {
-            inputRef.current?.focus();
-            toast.error("Your browser blocked pasting. Paste it yourself.");
-        }
-    };
 
     return (
         <Card className="flex-none p-1">
@@ -97,22 +86,22 @@ export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoic
                                 <Link className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                                 <Input
                                     ref={inputRef}
-                                    className={source ? (canLoad ? "pl-9 pr-16" : "pl-9 pr-10") : "pl-9"}
+                                    className={canLoad ? "pl-9 pr-16" : "pl-9 pr-10"}
                                     placeholder={placeholder}
                                     value={videoUrl}
                                     onChange={(e) => setVideoUrl(e.target.value)}
                                     onFocus={onInputFocus}
                                     aria-invalid={linkUnsupported}
                                 />
-                                {source && (canLoad ? (
+                                {canLoad ? (
                                     <Button variant="outline" size="sm" className={`${inputButton} px-2 font-heading`} onClick={source.onLoad}>
                                         Load
                                     </Button>
                                 ) : (
-                                    <Button variant="outline" size="icon" className={`${inputButton} size-9`} title="Paste link" aria-label="Paste link" onClick={paste}>
+                                    <Button variant="outline" size="icon" className={`${inputButton} size-9`} title="Paste link" aria-label="Paste link" onClick={onPaste}>
                                         <ClipboardPaste />
                                     </Button>
-                                ))}
+                                )}
                             </div>
                             {source && (
                                 <Button variant="outline" size="icon" className="flex-none" title="Upload a video" aria-label="Upload a video" onClick={source.onOpenUpload}>

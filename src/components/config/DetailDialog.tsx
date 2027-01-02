@@ -91,8 +91,8 @@ export function DetailDialog({ title, description, groups, onClose, menu, childr
                                             <div
                                                 key={label}
                                                 className={cn(
-                                                    "grid gap-x-4 sm:grid-cols-[6.5rem_minmax(0,1fr)]",
-                                                    isValidElement(value) && value.type === Switch && "grid-cols-[6.5rem_minmax(0,1fr)] items-center",
+                                                    "grid gap-x-4 sm:grid-cols-[8rem_minmax(0,1fr)]",
+                                                    isValidElement(value) && value.type === Switch && "grid-cols-[8rem_minmax(0,1fr)] items-center",
                                                 )}
                                             >
                                                 <dt className="text-muted-foreground">{label}</dt>

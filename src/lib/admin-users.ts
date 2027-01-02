@@ -1,3 +1,4 @@
+import { discordCreatedAt } from "@/lib/account-age";
 import { downloadCounts, heldUserIds, listUsers } from "@/lib/db/accounts";
 import { lastLoginIps } from "@/lib/db/events";
 import { sharerIds } from "@/lib/db/shares";
@@ -22,6 +23,8 @@ export async function usersForAdmin() {
     canShare: sharers.has(u.id),
     held: held.has(u.id),
     downloads: counts[u.id] ?? 0,
+    createdAt: u.createdAt.toISOString(),
+    discordCreatedAt: discordCreatedAt(u.id)?.toISOString() ?? null,
     lastLoginAt: u.lastLoginAt.toISOString(),
     lastIp: ips[u.id] ?? null,
   }));

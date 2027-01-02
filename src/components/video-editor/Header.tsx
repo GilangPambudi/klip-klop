@@ -1,8 +1,7 @@
-import React, { useRef, useState } from "react";
+import React, { useRef } from "react";
 import { ClipboardPaste, Link, LogIn, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Uploading } from "@/components/video-editor/useUpload";
-import { UploadDialog } from "@/components/video-editor/UploadDialog";
 import { UserMenu, type SessionUser } from "@/components/video-editor/UserMenu";
 import { Logo } from "@/components/Logo";
 import { Card, CardContent } from "@/components/ui/card";
@@ -36,9 +35,8 @@ interface HeaderProps {
 export interface SourceTools {
     showingUpload: boolean;
     uploading: Uploading | null;
-    uploadMaxMb: number;
     onLoad: () => void;
-    onUpload: (file: File) => void;
+    onOpenUpload: () => void;
     onCancelUpload: () => void;
 }
 
@@ -49,7 +47,6 @@ const inputButton = "absolute top-0.5 right-0.5 border-0 bg-transparent shadow-n
 export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoice, detectedPlatform, linkUnsupported, onInputFocus, authEnabled, user, credits, onLogin, announcements, source }: HeaderProps) {
     const placeholder = platformChoice === "auto" ? "Paste a video link" : `Paste a ${platformLabel(platformChoice)} link`;
     const inputRef = useRef<HTMLInputElement>(null);
-    const [uploadOpen, setUploadOpen] = useState(false);
     const canLoad = !!source && !!videoUrl && !source.showingUpload;
 
     const paste = async () => {
@@ -118,7 +115,7 @@ export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoic
                                 ))}
                             </div>
                             {source && (
-                                <Button variant="outline" size="icon" className="flex-none" title="Upload a video" aria-label="Upload a video" onClick={() => setUploadOpen(true)}>
+                                <Button variant="outline" size="icon" className="flex-none" title="Upload a video" aria-label="Upload a video" onClick={source.onOpenUpload}>
                                     <Upload />
                                 </Button>
                             )}
@@ -147,7 +144,6 @@ export function Header({ videoUrl, setVideoUrl, platformChoice, setPlatformChoic
                     ))}
                 </div>
             </CardContent>
-            {source && <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} maxMb={source.uploadMaxMb} onUpload={source.onUpload} />}
         </Card>
     );
 }

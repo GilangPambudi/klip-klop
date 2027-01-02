@@ -46,6 +46,10 @@ export interface UserRow {
     canShare: boolean;
     held: boolean;
     downloads: number;
+    /** First login to Klip-Klop. */
+    createdAt: string;
+    /** Read from the account ID; null for other providers. */
+    discordCreatedAt: string | null;
     lastLoginAt: string;
     lastIp: string | null;
 }
@@ -319,6 +323,10 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
                             ["Unlimited", flagSwitch(opened, "unlimited", "unlimited")],
                             ["Sharing", flagSwitch(opened, "canShare", "sharing")],
                             ["Admin", flagSwitch(opened, "admin", "admin")],
+                        ],
+                        [
+                            ["Account created", formatDate(opened.createdAt)],
+                            ...(opened.discordCreatedAt ? [["Discord created", formatDate(opened.discordCreatedAt)] as [string, string]] : []),
                         ],
                         [
                             ["User ID", opened.id],

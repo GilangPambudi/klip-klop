@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { ShareDialog } from "@/components/video-editor/ShareDialog";
 import type { ShareTarget } from "@/components/video-editor/share-client";
+import { UploadDialog } from "@/components/video-editor/UploadDialog";
 import { useUpload } from "@/components/video-editor/useUpload";
 import type { SharingOptions } from "@/lib/share-types";
 import { Header } from "@/components/video-editor/Header";
@@ -29,6 +30,7 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
     const authEnabled = providers.length > 0;
     const { state, setters, actions, contentRef } = useVideoEditor(authEnabled && !user, user?.credits ?? null, defaultHeight, !!sharing);
     const { uploading, upload, cancel } = useUpload(sharing?.uploadMaxMb ?? 0, actions.loadUpload, actions.uploadFailed);
+    const [uploadOpen, setUploadOpen] = useState(false);
     const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
 
     return (
@@ -49,13 +51,13 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                     onShared={actions.handleShared}
                 />
             )}
+            {sharing && <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} maxMb={sharing.uploadMaxMb} onUpload={upload} />}
             <Header
                 source={sharing ? {
                     showingUpload: state.showingUpload,
                     uploading,
-                    uploadMaxMb: sharing.uploadMaxMb,
                     onLoad: actions.loadUrl,
-                    onUpload: upload,
+                    onOpenUpload: () => setUploadOpen(true),
                     onCancelUpload: cancel,
                 } : null}
                 authEnabled={authEnabled}
@@ -83,6 +85,7 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                         onPlayer={actions.handlePlayer}
                         trim={state.trim}
                         loadRetries={previewRetries}
+                        onUpload={sharing && !uploading ? () => setUploadOpen(true) : null}
                     />
                 </div>
 

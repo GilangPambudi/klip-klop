@@ -4,7 +4,9 @@ import React, { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ShareDialog } from "@/components/video-editor/ShareDialog";
 import type { ShareTarget } from "@/components/video-editor/share-client";
-import { UploadDialog } from "@/components/video-editor/UploadDialog";
+import { Upload } from "lucide-react";
+import { useFileDrop } from "@/components/video-editor/useFileDrop";
+import { findProblem, UploadDialog } from "@/components/video-editor/UploadDialog";
 import { useUpload } from "@/components/video-editor/useUpload";
 import type { SharingOptions } from "@/lib/share-types";
 import { Header } from "@/components/video-editor/Header";
@@ -35,6 +37,19 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
     const [uploadOpen, setUploadOpen] = useState(false);
     const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
 
+    const dropping = useFileDrop(
+        (files) => {
+            const problem = findProblem(files, sharing?.uploadMaxMb ?? 0);
+            if (problem) actions.uploadFailed(problem);
+            else upload(files[0]);
+        },
+        {
+            // The open upload dialog has its own drop zone.
+            enabled: !!sharing && !uploadOpen,
+            blocked: () => !!uploading || !!document.querySelector("[role=dialog], [role=alertdialog]"),
+        },
+    );
+
     const paste = async () => {
         let text: string;
         try {
@@ -55,6 +70,14 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
 
     return (
         <div className="flex flex-col gap-3 lg:h-full">
+            {dropping && (
+                <div className="pointer-events-none fixed inset-0 z-50 bg-background/90 p-4 animate-in fade-in-0 duration-150">
+                    <div className="flex h-full flex-col items-center justify-center gap-4 rounded-base border-2 border-dashed border-foreground text-center">
+                        <Upload className="size-10 lg:size-16" aria-hidden="true" />
+                        <p className="text-sm font-medium lg:text-lg">Drop it to upload</p>
+                    </div>
+                </div>
+            )}
             <LoginDialog
                 open={state.loginOpen}
                 onOpenChange={setters.setLoginOpen}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { FolderOpen, Upload } from "lucide-react";
 import {
     AlertDialog,
@@ -8,14 +8,13 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useFileDrop } from "@/components/video-editor/useFileDrop";
 import { cn } from "@/lib/utils";
 
 const TYPES = ["video/mp4", "video/quicktime", "video/webm", "video/x-matroska"];
 const EXTENSIONS = [".mp4", ".mov", ".webm", ".mkv"];
 
-const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
-
-function findProblem(files: File[], maxMb: number) {
+export function findProblem(files: File[], maxMb: number) {
     if (files.length > 1) return "Drop one video at a time.";
     const [file] = files;
     const name = file.name.toLowerCase();
@@ -30,41 +29,16 @@ function findProblem(files: File[], maxMb: number) {
 
 function DropZone({ maxMb, onFile }: { maxMb: number; onFile: (file: File) => void }) {
     const inputRef = useRef<HTMLInputElement>(null);
-    const [dragging, setDragging] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
 
-    const take = (list: FileList | null | undefined) => {
-        setDragging(false);
-        const files = Array.from(list ?? []);
+    const take = (files: File[]) => {
         if (files.length === 0) return;
         const found = findProblem(files, maxMb);
         setProblem(found);
         if (!found) onFile(files[0]);
     };
 
-    useEffect(() => {
-        const over = (event: DragEvent) => {
-            if (!carriesFiles(event)) return;
-            event.preventDefault();
-            setDragging(true);
-        };
-        const leave = (event: DragEvent) => {
-            if (!event.relatedTarget) setDragging(false);
-        };
-        const drop = (event: DragEvent) => {
-            if (!carriesFiles(event)) return;
-            event.preventDefault();
-            take(event.dataTransfer?.files);
-        };
-        window.addEventListener("dragover", over);
-        window.addEventListener("dragleave", leave);
-        window.addEventListener("drop", drop);
-        return () => {
-            window.removeEventListener("dragover", over);
-            window.removeEventListener("dragleave", leave);
-            window.removeEventListener("drop", drop);
-        };
-    });
+    const dragging = useFileDrop(take);
 
     return (
         <div className="flex flex-col gap-3">
@@ -88,7 +62,7 @@ function DropZone({ maxMb, onFile }: { maxMb: number; onFile: (file: File) => vo
                     accept={[...TYPES, ...EXTENSIONS].join(",")}
                     className="hidden"
                     onChange={(event) => {
-                        take(event.target.files);
+                        take(Array.from(event.target.files ?? []));
                         event.target.value = "";
                     }}
                 />

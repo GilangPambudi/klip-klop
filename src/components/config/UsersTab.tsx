@@ -31,7 +31,7 @@ import { DataTable, type DataColumn } from "@/components/config/DataTable";
 import { CloseFirstButton, DetailDialog } from "@/components/config/DetailDialog";
 import { HistoryPanel } from "@/components/config/HistoryPanel";
 import { fieldLabel } from "@/components/config/Section";
-import { formatDate, formatDay, formatShortDate, send } from "@/components/config/send";
+import { formatDate, formatShortDate, send } from "@/components/config/send";
 import { cn } from "@/lib/utils";
 
 export interface UserRow {
@@ -225,22 +225,6 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
             cell: ({ row: { original: user } }) => formatShortDate(user.lastLoginAt),
         },
         {
-            id: "createdAt",
-            header: "Account created",
-            accessorFn: (u) => u.createdAt,
-            sortFn: "basic",
-            sortDescFirst: true,
-            cell: ({ row: { original: user } }) => formatDay(user.createdAt),
-        },
-        {
-            id: "discordCreatedAt",
-            header: "Discord created",
-            accessorFn: (u) => u.discordCreatedAt ?? "",
-            sortFn: "basic",
-            sortDescFirst: true,
-            cell: ({ row: { original: user } }) => user.discordCreatedAt ? formatDay(user.discordCreatedAt) : "Unknown",
-        },
-        {
             id: "lastIp",
             header: "Last IP",
             accessorFn: (u) => u.lastIp ?? "",
@@ -305,7 +289,7 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
                 filterKey={`${filter}:${needle}`}
                 empty="No users found."
                 onOpen={(user) => openDetails(user, false)}
-                hidden={["id", "createdAt", "discordCreatedAt", "lastIp"]}
+                hidden={["id", "lastIp"]}
                 columnPicker
             >
                 <Input className="lg:w-auto lg:flex-1" aria-label="Search users" placeholder="Search by name, ID or IP" value={query} onChange={(e) => setQuery(e.target.value)} />

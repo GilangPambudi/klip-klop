@@ -31,7 +31,7 @@ import { DataTable, type DataColumn } from "@/components/config/DataTable";
 import { CloseFirstButton, DetailDialog } from "@/components/config/DetailDialog";
 import { HistoryPanel } from "@/components/config/HistoryPanel";
 import { fieldLabel } from "@/components/config/Section";
-import { formatDate, formatShortDate, send } from "@/components/config/send";
+import { formatDate, formatDay, formatShortDate, send } from "@/components/config/send";
 import { cn } from "@/lib/utils";
 
 export interface UserRow {
@@ -46,6 +46,10 @@ export interface UserRow {
     canShare: boolean;
     held: boolean;
     downloads: number;
+    /** First login to Klip-Klop. */
+    createdAt: string;
+    /** Read from the account ID; null for other providers. */
+    discordCreatedAt: string | null;
     lastLoginAt: string;
     lastIp: string | null;
 }
@@ -221,6 +225,22 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
             cell: ({ row: { original: user } }) => formatShortDate(user.lastLoginAt),
         },
         {
+            id: "createdAt",
+            header: "Account created",
+            accessorFn: (u) => u.createdAt,
+            sortFn: "basic",
+            sortDescFirst: true,
+            cell: ({ row: { original: user } }) => formatDay(user.createdAt),
+        },
+        {
+            id: "discordCreatedAt",
+            header: "Discord created",
+            accessorFn: (u) => u.discordCreatedAt ?? "",
+            sortFn: "basic",
+            sortDescFirst: true,
+            cell: ({ row: { original: user } }) => user.discordCreatedAt ? formatDay(user.discordCreatedAt) : "Unknown",
+        },
+        {
             id: "lastIp",
             header: "Last IP",
             accessorFn: (u) => u.lastIp ?? "",
@@ -285,7 +305,7 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
                 filterKey={`${filter}:${needle}`}
                 empty="No users found."
                 onOpen={(user) => openDetails(user, false)}
-                hidden={["id", "lastIp"]}
+                hidden={["id", "createdAt", "discordCreatedAt", "lastIp"]}
                 columnPicker
             >
                 <Input className="lg:w-auto lg:flex-1" aria-label="Search users" placeholder="Search by name, ID or IP" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -319,6 +339,10 @@ export function UsersTab({ users, selfId, onChange, onFail }: UsersTabProps) {
                             ["Unlimited", flagSwitch(opened, "unlimited", "unlimited")],
                             ["Sharing", flagSwitch(opened, "canShare", "sharing")],
                             ["Admin", flagSwitch(opened, "admin", "admin")],
+                        ],
+                        [
+                            ["Account created", formatDate(opened.createdAt)],
+                            ...(opened.discordCreatedAt ? [["Discord created", formatDate(opened.discordCreatedAt)] as [string, string]] : []),
                         ],
                         [
                             ["User ID", opened.id],

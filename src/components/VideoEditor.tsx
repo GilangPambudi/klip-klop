@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { toast } from "sonner";
 import { ShareDialog } from "@/components/video-editor/ShareDialog";
 import type { ShareTarget } from "@/components/video-editor/share-client";
 import { UploadDialog } from "@/components/video-editor/UploadDialog";
@@ -30,8 +31,27 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
     const authEnabled = providers.length > 0;
     const { state, setters, actions, contentRef } = useVideoEditor(authEnabled && !user, user?.credits ?? null, defaultHeight, !!sharing);
     const { uploading, upload, cancel } = useUpload(sharing?.uploadMaxMb ?? 0, actions.loadUpload, actions.uploadFailed);
+    const urlInputRef = useRef<HTMLInputElement>(null);
     const [uploadOpen, setUploadOpen] = useState(false);
     const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
+
+    const paste = async () => {
+        let text: string;
+        try {
+            text = await navigator.clipboard.readText();
+        } catch {
+            urlInputRef.current?.focus();
+            toast.error("Your browser blocked pasting. Paste it yourself.");
+            return;
+        }
+        if (!actions.pasteLink(text.trim())) toast.error("There is no link in your clipboard. Copy a video link first.");
+    };
+
+    const emptyAction = uploading
+        ? null
+        : sharing
+          ? { kind: "upload" as const, run: () => setUploadOpen(true) }
+          : { kind: "paste" as const, run: () => void paste() };
 
     return (
         <div className="flex flex-col gap-3 lg:h-full">
@@ -67,6 +87,8 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                 onLogin={() => setters.setLoginOpen(true)}
                 videoUrl={state.videoUrl}
                 setVideoUrl={setters.setVideoUrl}
+                inputRef={urlInputRef}
+                onPaste={() => void paste()}
                 platformChoice={state.platformChoice}
                 setPlatformChoice={setters.setPlatformChoice}
                 detectedPlatform={state.detectedPlatform}
@@ -85,7 +107,7 @@ export default function VideoEditor({ user, providers, defaultHeight, previewRet
                         onPlayer={actions.handlePlayer}
                         trim={state.trim}
                         loadRetries={previewRetries}
-                        onUpload={sharing && !uploading ? () => setUploadOpen(true) : null}
+                        emptyAction={emptyAction}
                     />
                 </div>
 

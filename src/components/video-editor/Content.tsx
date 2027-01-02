@@ -1,9 +1,10 @@
 "use client";
 
 import React from "react";
-import { Loader2, Play, Upload, X } from "lucide-react";
+import { ClipboardPaste, Loader2, Play, Upload, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { supportedNames } from "@/lib/platforms";
 import { VideoPlayer, type PlayerHandle } from "@/components/video-editor/VideoPlayer";
 
 interface ContentProps {
@@ -17,17 +18,19 @@ interface ContentProps {
     /** Trim range in seconds, marked on the source preview's progress bar. */
     trim: { start: number; end: number };
     loadRetries: number;
-    /** Opens the upload dialog from the empty state; null when uploading is not possible right now. */
-    onUpload: (() => void) | null;
+    /** What pressing the empty area does; null while an upload is running. */
+    emptyAction: { kind: "upload" | "paste"; run: () => void } | null;
 }
 
-export function Content({ downloadedFilename, previewUrl, isProbing, onClosePreview, onPlayer, trim, loadRetries, onUpload }: ContentProps) {
+export function Content({ downloadedFilename, previewUrl, isProbing, onClosePreview, onPlayer, trim, loadRetries, emptyAction }: ContentProps) {
     const src = downloadedFilename
         ? `/api/video?file=${downloadedFilename}`
         : previewUrl;
 
     // Black only behind an actual video; empty/loading states follow the theme.
     const playing = !isProbing && !!src;
+    const uploads = emptyAction?.kind === "upload";
+    const EmptyIcon = uploads ? Upload : ClipboardPaste;
 
     return (
         <Card className={`aspect-video w-full overflow-hidden p-0 flex items-center justify-center relative lg:aspect-auto lg:flex-1 ${playing ? "bg-black border-0" : "bg-secondary-background"}`}>
@@ -45,18 +48,19 @@ export function Content({ downloadedFilename, previewUrl, isProbing, onClosePrev
                     // A finished download is already the clip, so only the source shows the range.
                     range={downloadedFilename ? undefined : trim}
                 />
-            ) : onUpload ? (
+            ) : emptyAction ? (
                 <button
                     type="button"
-                    onClick={onUpload}
+                    onClick={emptyAction.run}
                     className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center p-4 text-center text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-foreground"
                 >
-                    <Upload className="mb-2 size-10 lg:mb-4 lg:size-16" aria-hidden="true" />
+                    <EmptyIcon className="mb-2 size-10 lg:mb-4 lg:size-16" aria-hidden="true" />
                     <span className="text-sm font-medium lg:text-lg">
-                        <span className="pointer-coarse:hidden">Click to upload a video</span>
-                        <span className="hidden pointer-coarse:inline">Tap to upload a video</span>
+                        <span className="pointer-coarse:hidden">Click</span>
+                        <span className="hidden pointer-coarse:inline">Tap</span>
+                        {uploads ? " to upload a video" : " to paste a link"}
                     </span>
-                    <span className="mt-1 text-xs lg:text-sm">or paste a link above</span>
+                    <span className="mt-1 text-xs lg:text-sm">{uploads ? "or paste a link above" : supportedNames}</span>
                 </button>
             ) : (
                 <div className="aspect-video w-full h-full max-h-full">
